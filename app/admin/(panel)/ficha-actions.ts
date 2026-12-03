@@ -79,6 +79,17 @@ export async function saveTurnoData(_prev: ActionState, data: FormData): Promise
   return done("Ficha actualizada.")
 }
 
+export async function setTurnoBarrio(_prev: ActionState, data: FormData): Promise<ActionState> {
+  const s = await session(data)
+  if ("error" in s) return s.error ?? fail("Error")
+  const neighborhood = text(data, "neighborhood", 120)
+  if (neighborhood.length < 2) return fail("Elegí un barrio.")
+
+  const { error } = await s.supabase.from("appointments").update({ neighborhood }).eq("id", s.id)
+  if (error) return dbError(error, "No se pudo guardar el barrio.")
+  return done("Barrio guardado.")
+}
+
 /* --------------------------------- Estado --------------------------------- */
 
 const STATUSES = ["solicitado", "confirmado", "reprogramado", "realizado", "cancelado"] as const

@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronRight, MapPinOff, Plus } from "lucide-react"
 import { BookingLinkButton } from "@/components/admin/booking-link-button"
 import { DeletedNotice } from "@/components/admin/deleted-notice"
 import { DuplicateDeleteButton, ManualDuplicateDeleteButton } from "@/components/admin/duplicate-notice"
+import { QuickBarrioForm } from "@/components/admin/quick-barrio-form"
 import { TurnosViews } from "@/components/admin/turnos-views"
 import { Badge, EmptyState, PageHeader, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { requireAdmin } from "@/lib/admin/auth"
@@ -201,6 +202,12 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                 </div>
               )}
               </div>
+              {!r.neighborhood?.trim() && (
+                <div className="flex items-center gap-2 border-t border-border px-4 py-2">
+                  <MapPinOff className="size-4 shrink-0 text-amber-300" aria-hidden="true" />
+                  <QuickBarrioForm appointmentId={r.id} clientName={r.contact_name || r.client?.full_name || "este turno"} />
+                </div>
+              )}
               {r.duplicate && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-300/20 px-4 py-2">
                   <span className="text-xs text-amber-200">Mismo cliente y horario que otro turno</span>
