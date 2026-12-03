@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
-import { ArrowRight, Clock, MapPin, MessageCircle } from "lucide-react"
+import { AlertTriangle, ArrowRight, Clock, MapPin, MessageCircle } from "lucide-react"
 import { manageAppointment } from "@/app/admin/(panel)/crm-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { Badge, Card, EmptyState, SectionTitle, primaryButtonClass, secondaryButtonClass } from "@/components/admin/ui"
@@ -196,18 +196,32 @@ export function PendingSection({ items, now }: { items: PendingAppt[]; now: numb
   )
 }
 
-export function AgendaSection({ items }: { items: AgendaAppt[] }) {
+export function AgendaSection({ items, overbooked }: { items: AgendaAppt[]; overbooked: Set<string> }) {
+  const clashes = items.filter((a) => overbooked.has(a.id)).length
   return (
     <Section title="Agenda de hoy" count={items.length} href="/admin/turnos" linkLabel="Ver turnos">
+      {clashes > 0 && (
+        <p className="inline-flex items-center gap-2 self-start rounded-2xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          {clashes} turnos de hoy se superponen. Revisá los horarios marcados.
+        </p>
+      )}
       {items.length ? (
         <ol className="flex flex-col gap-2">
           {items.map((a) => {
-            const end = new Date(new Date(a.confirmed_start).getTime() + a.duration_minutes * 60000)
+            const end = new Date(new Date(a.confirmed_start).getTime() + (a.duration_minutes || 90) * 60000)
             const paymentStatus = a.payment_status ?? "pendiente"
+            const overlapping = overbooked.has(a.id)
             return (
               <li key={a.id}>
-                <Card className="flex gap-4 p-4">
-                  <div className="flex w-14 shrink-0 flex-col text-sm tabular-nums">
+                <Card className={cn("flex gap-4 p-4", overlapping && "border-red-400/60")}>
+                  <div className={cn("flex w-14 shrink-0 flex-col text-sm tabular-nums", overlapping && "text-red-200")}>
+                    {overlapping && (
+                      <>
+                        <AlertTriangle className="mb-1 size-4 text-red-300" aria-hidden="true" />
+                        <span className="sr-only">Horario superpuesto:</span>
+                      </>
+                    )}
                     <span className="font-semibold">{formatTime(a.confirmed_start)}</span>
                     <span className="text-xs text-muted-foreground">{formatTime(end)}</span>
                   </div>

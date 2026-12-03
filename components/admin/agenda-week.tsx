@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Ban } from "lucide-react"
+import { AlertTriangle, Ban } from "lucide-react"
 import { blockDate, unblockDate } from "@/app/admin/(panel)/crm-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { Badge, Card, Field, SectionTitle, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
@@ -31,11 +31,13 @@ export function WeekGrid({
   today,
   items,
   blocked,
+  overbooked,
 }: {
   days: string[]
   today: string
   items: AgendaItem[]
   blocked: Record<string, string>
+  overbooked: Set<string>
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -44,6 +46,7 @@ export function WeekGrid({
         const dayItems = items.filter((i) => i.day === day)
         const isBlocked = day in blocked
         const busyMinutes = dayItems.filter((i) => !isPending(i.status)).reduce((sum, i) => sum + i.duration, 0)
+        const clashes = dayItems.filter((i) => overbooked.has(i.id)).length
         return (
           <section
             key={day}
@@ -63,6 +66,13 @@ export function WeekGrid({
               {busyMinutes > 0 && <span className="text-xs tabular-nums text-muted-foreground">{formatDuration(busyMinutes)}</span>}
             </header>
 
+            {clashes > 0 && (
+              <p className="inline-flex items-center gap-1.5 rounded-2xl border border-red-400/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-200">
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                {clashes} turnos superpuestos
+              </p>
+            )}
+
             {isBlocked && (
               <div className="flex flex-col gap-2 rounded-2xl border border-red-400/30 bg-red-500/10 p-2.5 text-xs text-red-200">
                 <span className="inline-flex items-center gap-1.5 font-medium">
@@ -77,24 +87,36 @@ export function WeekGrid({
 
             {dayItems.length ? (
               <ul className="flex flex-col gap-2">
-                {dayItems.map((i) => (
+                {dayItems.map((i) => {
+                  const overlapping = overbooked.has(i.id)
+                  return (
                   <li key={i.id}>
                     <Link
                       href={`/admin/turnos/${i.id}`}
                       className={cn(
                         "flex flex-col gap-1 rounded-2xl border bg-surface p-2.5 text-sm transition hover:border-electric/60",
-                        isPending(i.status) ? "border-dashed border-amber-300/50" : "border-border",
+                        isPending(i.status) ? "border-dashed" : "",
+                        overlapping ? "border-red-400/60" : isPending(i.status) ? "border-amber-300/50" : "border-border",
                       )}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="font-semibold tabular-nums">{formatTime(i.start)}</span>
+                        <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+                          {overlapping && (
+                            <>
+                              <AlertTriangle className="size-3.5 shrink-0 text-red-300" aria-hidden="true" />
+                              <span className="sr-only">Horario superpuesto:</span>
+                            </>
+                          )}
+                          {formatTime(i.start)}–{formatTime(new Date(new Date(i.start).getTime() + i.duration * 60_000))}
+                        </span>
                         <Badge tone={appointmentTone(i.status)}>{APPOINTMENT_STATUS[i.status] ?? i.status}</Badge>
                       </span>
                       <span className="font-medium">{i.name}</span>
                       <span className="line-clamp-2 text-xs text-muted-foreground">{i.address}</span>
                     </Link>
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             ) : (
               !isBlocked && <p className="text-xs text-muted-foreground">Libre</p>
