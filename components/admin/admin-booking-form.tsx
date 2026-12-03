@@ -11,6 +11,7 @@ import {
   defaultVehicleCondition,
   type VehicleConditionValue,
 } from "@/components/vehicle-condition"
+import { todayArgentina } from "@/lib/admin/format"
 import { WHATSAPP_DEFAULT_PREFIX } from "@/lib/booking"
 import type { VehiclePrices } from "@/lib/prices"
 import { EXTRAS } from "@/lib/site"
@@ -143,6 +144,23 @@ export function AdminBookingForm({
               placeholder={basePrice ? String(basePrice) : ""}
               className={`${fieldClass} tabular-nums`}
             />
+          </Field>
+          <div className="hidden md:block" aria-hidden="true" />
+          <Field label="Fecha del turno" htmlFor="date">
+            <input id="date" name="date" type="date" min={todayArgentina()} className={`${fieldClass} tabular-nums`} />
+          </Field>
+          <Field label="Hora" htmlFor="time">
+            <input
+              id="time"
+              name="time"
+              type="time"
+              step={900}
+              aria-describedby="schedule-hint"
+              className={`${fieldClass} tabular-nums`}
+            />
+            <p id="schedule-hint" className="text-xs text-muted-foreground">
+              Opcional. Si lo dejás vacío, lo programás después desde el turno.
+            </p>
           </Field>
         </div>
       </div>
