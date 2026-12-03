@@ -35,10 +35,20 @@ type ClientRow = {
   vehicles: { category: string; brand: string | null; model: string | null }[]
   inquiries: { created_at: string }[]
   services: { amount_paid: number }[]
+  appointments: { address: string | null; neighborhood: string | null }[]
 }
+
+const normalizeText = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
 
 type SearchParams = Promise<{
   q?: string
+  zona?: string
   origen?: string
   lavados?: string
   orden?: string
@@ -57,7 +67,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   let query = supabase
     .from("clients")
     .select(
-      "id, full_name, whatsapp, email, source, created_at, review_status, marketing_consent, whatsapp_opt_out_at, vehicles(category, brand, model), inquiries(created_at), services(amount_paid)",
+      "id, full_name, whatsapp, email, source, created_at, review_status, marketing_consent, whatsapp_opt_out_at, vehicles(category, brand, model), inquiries(created_at), services(amount_paid), appointments(address, neighborhood)",
     )
     .order("created_at", { ascending: false })
     .limit(1000)
@@ -82,12 +92,23 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
 
   const sourceOptions = Array.from(new Set((sources.data ?? []).map((s) => s.source))).sort()
 
-  let rows = (data ?? []).map((c) => ({
-    ...c,
-    firstInquiry: c.inquiries.reduce<string | null>((min, i) => (!min || i.created_at < min ? i.created_at : min), null),
-    washes: c.services.length,
-    paid: c.services.reduce((sum, s) => sum + Number(s.amount_paid), 0),
-  }))
+  let rows = (data ?? []).map((c) => {
+    const neighborhoods = Array.from(new Set(c.appointments.map((a) => a.neighborhood?.trim()).filter((n): n is string => Boolean(n))))
+    const addresses = Array.from(new Set(c.appointments.map((a) => a.address?.trim()).filter((a): a is string => Boolean(a))))
+    return {
+      ...c,
+      neighborhoods,
+      addresses,
+      locationText: normalizeText([...neighborhoods, ...addresses].join(" | ")),
+      firstInquiry: c.inquiries.reduce<string | null>((min, i) => (!min || i.created_at < min ? i.created_at : min), null),
+      washes: c.services.length,
+      paid: c.services.reduce((sum, s) => sum + Number(s.amount_paid), 0),
+    }
+  })
+
+  const neighborhoodOptions = Array.from(new Set(rows.flatMap((r) => r.neighborhoods))).sort((a, b) => a.localeCompare(b, "es"))
+  const zona = normalizeText(String(params.zona ?? "").slice(0, 80))
+  if (zona) rows = rows.filter((r) => r.locationText.includes(zona))
   if (params.lavados === "sin") rows = rows.filter((r) => r.washes === 0)
   if (params.lavados === "con") rows = rows.filter((r) => r.washes >= 1)
   if (params.lavados === "recurrentes") rows = rows.filter((r) => r.washes >= 2)
@@ -134,6 +155,24 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
         {archived && <input type="hidden" name="estado" value="archivados" />}
         <Field label="Buscar" htmlFor="q" className="md:w-64">
           <input id="q" name="q" type="search" defaultValue={params.q} placeholder="Nombre, WhatsApp o correo" className={fieldClass} />
+        </Field>
+        <Field label="Dirección / barrio" htmlFor="zona" className="md:w-56">
+          <input
+            id="zona"
+            name="zona"
+            type="search"
+            list="zona-opciones"
+            maxLength={80}
+            autoComplete="off"
+            defaultValue={params.zona}
+            placeholder="Barrio o calle"
+            className={fieldClass}
+          />
+          <datalist id="zona-opciones">
+            {neighborhoodOptions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </Field>
         <Field label="Origen" htmlFor="origen" className="md:w-40">
           <select id="origen" name="origen" defaultValue={params.origen ?? ""} className={fieldClass}>
@@ -202,6 +241,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
                 <td className={tdClass}>
                   <TextLink href={`/admin/clientes/${c.id}`}>{c.full_name}</TextLink>
                   <p className="text-xs text-muted-foreground">Origen: {c.source}</p>
+                  {(c.neighborhoods.length > 0 || c.addresses.length > 0) && (
+                    <p className="max-w-64 truncate text-xs text-muted-foreground" title={[...c.neighborhoods, ...c.addresses].join(" · ")}>
+                      {c.neighborhoods.length ? c.neighborhoods.join(", ") : c.addresses[0]}
+                    </p>
+                  )}
                   {(c.review_status !== "pendiente" || c.marketing_consent || c.whatsapp_opt_out_at) && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {c.review_status !== "pendiente" && (
