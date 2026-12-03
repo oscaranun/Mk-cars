@@ -12,6 +12,7 @@ export type NeighborhoodClient = {
   lastServiceAt: string | null
   sentAt: string | null
   optedOut: boolean
+  promoConsent: boolean
 }
 
 export type NeighborhoodSearchResult =
@@ -49,6 +50,7 @@ type ApptRow = {
     full_name: string
     whatsapp: string | null
     whatsapp_opt_out_at: string | null
+    marketing_consent: boolean | null
     archived_at: string | null
     is_demo: boolean | null
   } | null
@@ -65,7 +67,7 @@ export async function searchNeighborhoodClients(eventId: string, query: string):
     s.supabase
       .from("appointments")
       .select(
-        "neighborhood, confirmed_start, requested_start, client:clients(id, full_name, whatsapp, whatsapp_opt_out_at, archived_at, is_demo)",
+        "neighborhood, confirmed_start, requested_start, client:clients(id, full_name, whatsapp, whatsapp_opt_out_at, marketing_consent, archived_at, is_demo)",
       )
       .not("neighborhood", "is", null)
       .neq("status", "cancelado")
@@ -102,6 +104,7 @@ export async function searchNeighborhoodClients(eventId: string, query: string):
       lastServiceAt: when,
       sentAt: sentByClient.get(c.id) ?? null,
       optedOut: Boolean(c.whatsapp_opt_out_at),
+      promoConsent: c.marketing_consent === true,
     })
   }
 
@@ -122,12 +125,13 @@ export async function searchNeighborhoodClients(eventId: string, query: string):
     for (const n of client.neighborhoods) if (!other.neighborhoods.includes(n)) other.neighborhoods.push(n)
     other.sentAt = other.sentAt ?? client.sentAt
     other.optedOut = other.optedOut || client.optedOut
+    other.promoConsent = other.promoConsent || client.promoConsent
     if (client.lastServiceAt && (!other.lastServiceAt || client.lastServiceAt > other.lastServiceAt)) {
       other.lastServiceAt = client.lastServiceAt
     }
   }
   clients.push(...byPhone.values())
-  clients.sort((a, b) => a.name.localeCompare(b.name, "es"))
+  clients.sort((a, b) => Number(b.promoConsent) - Number(a.promoConsent) || a.name.localeCompare(b.name, "es"))
 
   return {
     ok: true,

@@ -20,6 +20,10 @@ function firstName(full: string) {
   return first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : ""
 }
 
+function isSendable(c: NeighborhoodClient) {
+  return Boolean(c.phone) && !c.optedOut && !c.sentAt
+}
+
 function formatDay(iso: string | null) {
   if (!iso) return ""
   return new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(iso))
@@ -33,6 +37,7 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
   const [variants, setVariants] = useState<{ name: string; count: number }[]>([])
   const [activeVariants, setActiveVariants] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [onlyConsent, setOnlyConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searching, startSearch] = useTransition()
 
@@ -48,15 +53,30 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
       setClients(result.clients)
       setVariants(result.variants)
       setActiveVariants(new Set(result.variants.map((v) => v.name)))
-      setSelected(new Set(result.clients.filter((c) => c.phone && !c.optedOut && !c.sentAt).map((c) => c.id)))
+      const anyConsent = result.clients.some((c) => c.promoConsent && !c.optedOut)
+      setOnlyConsent(anyConsent)
+      setSelected(
+        new Set(
+          result.clients
+            .filter((c) => isSendable(c) && (!anyConsent || c.promoConsent))
+            .map((c) => c.id),
+        ),
+      )
     })
   }
 
-  const visible = useMemo(
+  const inHood = useMemo(
     () => (clients ?? []).filter((c) => c.neighborhoods.some((n) => activeVariants.has(n))),
     [clients, activeVariants],
   )
-  const queue = visible.filter((c) => selected.has(c.id) && c.phone && !c.optedOut && !c.sentAt)
+  const consentCount = inHood.filter((c) => c.promoConsent && !c.optedOut).length
+  const visible = onlyConsent ? inHood.filter((c) => c.promoConsent) : inHood
+
+  function changeOnlyConsent(value: boolean) {
+    setOnlyConsent(value)
+    setSelected(new Set(inHood.filter((c) => isSendable(c) && (!value || c.promoConsent)).map((c) => c.id)))
+  }
+  const queue = visible.filter((c) => selected.has(c.id) && isSendable(c))
   const sentCount = visible.filter((c) => c.sentAt).length
   const next = queue[0]
 
@@ -152,6 +172,39 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
           </fieldset>
         )}
 
+        {inHood.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-border p-3">
+            <label className={`flex items-start gap-3 text-sm ${consentCount === 0 ? "opacity-60" : ""}`}>
+              <input
+                type="checkbox"
+                checked={onlyConsent}
+                disabled={consentCount === 0 && !onlyConsent}
+                onChange={(e) => changeOnlyConsent(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              <span>
+                Solo los que aceptaron promociones ({consentCount} de {inHood.length})
+              </span>
+            </label>
+            {consentCount === 0 ? (
+              <p className="text-pretty text-xs text-muted-foreground">
+                Todavía ningún cliente de este barrio aceptó promociones al reservar, así que se muestran todos. Conviene
+                cerrar el mensaje con la opción de responder BAJA.
+              </p>
+            ) : (
+              !onlyConsent && (
+                <p className="text-pretty text-xs text-muted-foreground">
+                  Estás incluyendo clientes que no dieron permiso. Conviene cerrar el mensaje con la opción de responder BAJA.
+                </p>
+              )
+            )}
+          </div>
+        )}
+
+        {inHood.length > 0 && visible.length === 0 && (
+          <p className="text-sm text-muted-foreground">Ningún cliente de estos barrios aceptó promociones todavía.</p>
+        )}
+
         {visible.length > 0 && (
           <>
             <div className="flex flex-col gap-1.5">
@@ -176,7 +229,7 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
                   <button
                     type="button"
                     className="underline underline-offset-2"
-                    onClick={() => setSelected(new Set(visible.filter((c) => c.phone && !c.optedOut && !c.sentAt).map((c) => c.id)))}
+                    onClick={() => setSelected(new Set(visible.filter(isSendable).map((c) => c.id)))}
                   >
                     Marcar todos
                   </button>
@@ -206,7 +259,11 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
                               .filter(Boolean)
                               .join(" · ")}
                           </span>
-                          {c.optedOut && <span className="text-xs text-destructive">No quiere recibir avisos</span>}
+                          {c.optedOut ? (
+                            <span className="text-xs text-destructive">No quiere recibir avisos</span>
+                          ) : (
+                            c.promoConsent && <span className="text-xs text-primary">Aceptó promociones</span>
+                          )}
                           {c.sentAt && !c.optedOut && (
                             <span className="flex items-center gap-1 text-xs text-emerald-400">
                               <Check className="size-3" aria-hidden="true" />
