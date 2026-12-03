@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, ChevronRight, MapPinOff, Plus } from "lucide-react"
+import { AlertTriangle, ChevronRight, MapPinOff, Plus, Wallet } from "lucide-react"
 import { BookingLinkButton } from "@/components/admin/booking-link-button"
 import { DeletedNotice } from "@/components/admin/deleted-notice"
 import { DuplicateDeleteButton, ManualDuplicateDeleteButton } from "@/components/admin/duplicate-notice"
@@ -38,14 +38,15 @@ const FILTERS = [
   { key: "cancelado", label: "Cancelados" },
 ] as const
 
-type SearchParams = Promise<{ estado?: string; q?: string; barrio?: string; eliminada?: string }>
+type SearchParams = Promise<{ estado?: string; q?: string; barrio?: string; pago?: string; eliminada?: string }>
 
 export default async function TurnosPage({ searchParams }: { searchParams: SearchParams }) {
   const { supabase } = await requireAdmin()
-  const { estado = "", q = "", barrio, eliminada } = await searchParams
+  const { estado = "", q = "", barrio, pago, eliminada } = await searchParams
   const status = FILTERS.some((f) => f.key === estado) ? estado : ""
   const search = q.trim().slice(0, 60)
   const missingBarrio = barrio === "sin"
+  const unpaidOnly = pago === "pendiente"
 
   let query = supabase
     .from("appointments")
@@ -57,6 +58,7 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
     .limit(200)
   if (status) query = query.eq("status", status)
   if (missingBarrio) query = query.or('neighborhood.is.null,neighborhood.eq.""')
+  if (unpaidOnly) query = query.neq("status", "cancelado").or("payment_status.is.null,payment_status.in.(pendiente,parcial)")
   const { data } = await query.returns<Row[]>()
 
   const needle = search.toLowerCase()
@@ -73,11 +75,12 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
   const upcoming = rows.filter((r) => r.start && new Date(r.start).getTime() >= now).reverse()
   const past = rows.filter((r) => !r.start || new Date(r.start).getTime() < now)
 
-  const hrefFor = (key: string, onlyMissingBarrio = missingBarrio) => {
+  const hrefFor = (key: string, onlyMissingBarrio = missingBarrio, onlyUnpaid = unpaidOnly) => {
     const params = new URLSearchParams()
     if (key) params.set("estado", key)
     if (search) params.set("q", search)
     if (onlyMissingBarrio) params.set("barrio", "sin")
+    if (onlyUnpaid) params.set("pago", "pendiente")
     const qs = params.toString()
     return qs ? `/admin/turnos?${qs}` : "/admin/turnos"
   }
@@ -120,6 +123,7 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
         <form method="get" className="flex gap-2">
           {status && <input type="hidden" name="estado" value={status} />}
           {missingBarrio && <input type="hidden" name="barrio" value="sin" />}
+          {unpaidOnly && <input type="hidden" name="pago" value="pendiente" />}
           <label htmlFor="q" className="sr-only">
             Buscar
           </label>
@@ -157,6 +161,19 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
           >
             <MapPinOff className="size-4" aria-hidden="true" />
             Sin barrio
+          </Link>
+          <Link
+            href={hrefFor(status, missingBarrio, !unpaidOnly)}
+            aria-pressed={unpaidOnly}
+            className={cn(
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-4 text-sm transition",
+              unpaidOnly
+                ? "border-amber-300/50 bg-amber-400/15 text-amber-100"
+                : "border-border bg-card text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Wallet className="size-4" aria-hidden="true" />
+            Pendientes de pago
           </Link>
         </nav>
       </div>

@@ -59,6 +59,16 @@ export type UnpaidService = {
   clients: { id: string; full_name: string } | null
 }
 
+export type UnpaidAppointment = {
+  id: string
+  confirmed_start: string
+  service: string
+  agreed_price: number | null
+  payment_status: string | null
+  contact_name: string | null
+  clients: { full_name: string } | null
+}
+
 const LATE_MINUTES = 120
 const smallButton = "min-h-9 px-4"
 
@@ -293,16 +303,41 @@ export function InquiriesSection({ items }: { items: OpenInquiry[] }) {
   )
 }
 
-export function UnpaidSection({ items }: { items: UnpaidService[] }) {
-  const total = items.reduce((sum, s) => sum + Number(s.final_price) - Number(s.amount_paid), 0)
+export function UnpaidSection({ items, appointments = [] }: { items: UnpaidService[]; appointments?: UnpaidAppointment[] }) {
+  const total =
+    items.reduce((sum, s) => sum + Number(s.final_price) - Number(s.amount_paid), 0) +
+    appointments.reduce((sum, a) => sum + Number(a.agreed_price ?? 0), 0)
+  const count = items.length + appointments.length
   return (
-    <Section title="Cobros pendientes" count={items.length} href="/admin/finanzas" linkLabel="Ver finanzas">
-      {items.length ? (
+    <Section title="Cobros pendientes" count={count} href="/admin/turnos?pago=pendiente" linkLabel="Ver en turnos">
+      {count ? (
         <>
           <p className="text-sm text-muted-foreground">
             Saldo total a cobrar: <span className="font-semibold tabular-nums text-foreground">{money(total)}</span>
           </p>
           <ul className="flex flex-col gap-2">
+            {appointments.map((a) => (
+              <li key={`turno-${a.id}`}>
+                <Link href={`/admin/turnos/${a.id}`} className="block rounded-3xl transition hover:opacity-90">
+                  <Card className="flex items-center justify-between gap-3 p-4">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-medium">{a.contact_name || a.clients?.full_name || "Cliente"}</span>
+                        <Badge tone={paymentTone(a.payment_status ?? "pendiente")}>
+                          {a.payment_status === "parcial" ? "Pago parcial" : "Sin pagar"}
+                        </Badge>
+                      </div>
+                      <span className="text-sm tabular-nums text-muted-foreground">
+                        {formatDateTime(a.confirmed_start)} · {a.service}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-amber-200">
+                      {a.agreed_price ? money(Number(a.agreed_price)) : "Sin precio"}
+                    </span>
+                  </Card>
+                </Link>
+              </li>
+            ))}
             {items.map((s) => (
               <li key={s.id}>
                 <Card className="flex items-center justify-between gap-3 p-4">
@@ -327,7 +362,7 @@ export function UnpaidSection({ items }: { items: UnpaidService[] }) {
           </ul>
         </>
       ) : (
-        <EmptyState>No hay servicios con saldo pendiente.</EmptyState>
+        <EmptyState>No hay turnos ni servicios con saldo pendiente.</EmptyState>
       )}
     </Section>
   )
