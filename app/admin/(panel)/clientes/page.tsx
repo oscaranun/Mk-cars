@@ -30,6 +30,8 @@ type ClientRow = {
   source: string
   created_at: string
   review_status: string
+  marketing_consent: boolean
+  whatsapp_opt_out_at: string | null
   vehicles: { category: string; brand: string | null; model: string | null }[]
   inquiries: { created_at: string }[]
   services: { amount_paid: number }[]
@@ -43,6 +45,7 @@ type SearchParams = Promise<{
   estado?: string
   eliminado?: string
   resena?: string
+  promos?: string
 }>
 
 export default async function ClientsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -54,7 +57,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   let query = supabase
     .from("clients")
     .select(
-      "id, full_name, whatsapp, email, source, created_at, review_status, vehicles(category, brand, model), inquiries(created_at), services(amount_paid)",
+      "id, full_name, whatsapp, email, source, created_at, review_status, marketing_consent, whatsapp_opt_out_at, vehicles(category, brand, model), inquiries(created_at), services(amount_paid)",
     )
     .order("created_at", { ascending: false })
     .limit(1000)
@@ -67,6 +70,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   }
   if (params.origen) query = query.eq("source", params.origen.slice(0, 40))
   if (params.resena && params.resena in REVIEW_STATUS) query = query.eq("review_status", params.resena)
+  if (params.promos === "acepta") query = query.eq("marketing_consent", true).is("whatsapp_opt_out_at", null)
+  if (params.promos === "no") query = query.eq("marketing_consent", false).is("whatsapp_opt_out_at", null)
+  if (params.promos === "baja") query = query.not("whatsapp_opt_out_at", "is", null)
 
   const [{ data, error }, sources] = await Promise.all([
     query.returns<ClientRow[]>(),
@@ -157,6 +163,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
             ))}
           </select>
         </Field>
+        <Field label="Promociones" htmlFor="promos" className="md:w-48">
+          <select id="promos" name="promos" defaultValue={params.promos ?? ""} className={fieldClass}>
+            <option value="">Todos</option>
+            <option value="acepta">Aceptan promociones</option>
+            <option value="no">No aceptaron</option>
+            <option value="baja">Pidieron la baja</option>
+          </select>
+        </Field>
         <Field label="Ordenar por" htmlFor="orden" className="md:w-44">
           <select id="orden" name="orden" defaultValue={params.orden ?? ""} className={fieldClass}>
             <option value="">Más recientes</option>
@@ -188,9 +202,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
                 <td className={tdClass}>
                   <TextLink href={`/admin/clientes/${c.id}`}>{c.full_name}</TextLink>
                   <p className="text-xs text-muted-foreground">Origen: {c.source}</p>
-                  {c.review_status !== "pendiente" && (
-                    <div className="mt-1">
-                      <Badge tone={reviewTone(c.review_status)}>{REVIEW_STATUS[c.review_status] ?? c.review_status}</Badge>
+                  {(c.review_status !== "pendiente" || c.marketing_consent || c.whatsapp_opt_out_at) && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {c.review_status !== "pendiente" && (
+                        <Badge tone={reviewTone(c.review_status)}>{REVIEW_STATUS[c.review_status] ?? c.review_status}</Badge>
+                      )}
+                      {c.whatsapp_opt_out_at ? (
+                        <Badge tone="danger">Pidió la baja</Badge>
+                      ) : c.marketing_consent ? (
+                        <Badge tone="success">Acepta promos</Badge>
+                      ) : null}
                     </div>
                   )}
                 </td>
