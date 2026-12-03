@@ -11,7 +11,7 @@ import { EXPENSE_CATEGORY, INQUIRY_STATUS, PAYMENT_METHOD, VEHICLE_CATEGORY } fr
 import { TEST_CLIENT_PREFIX, getTestBookingSummary } from "@/lib/admin/test-booking"
 import { normalizeWhatsapp, toArgentinaTimestamp } from "@/lib/booking"
 
-export type ActionState = { ok: boolean; message: string | null }
+export type ActionState = { ok: boolean; message: string | null; warning?: string | null }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/

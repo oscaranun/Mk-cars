@@ -16,6 +16,7 @@ import {
 import { requireAdmin } from "@/lib/admin/auth"
 import { addDays, formatDateTime, startOfArgentinaDay, todayArgentina } from "@/lib/admin/format"
 import { PENDING_APPOINTMENT_STATUSES } from "@/lib/admin/labels"
+import { findOverbooked } from "@/lib/admin/overlap"
 import { longDate } from "@/lib/admin/whatsapp-messages"
 
 export const metadata: Metadata = { title: "Hoy" }
@@ -25,7 +26,7 @@ export default async function AdminTodayPage() {
   const now = Date.now()
   const today = todayArgentina()
 
-  const [pending, agenda, inquiries, unpaid, tasks] = await Promise.all([
+  const [pending, agenda, inquiries, unpaid, tasks, settings] = await Promise.all([
     supabase
       .from("appointments")
       .select("id, requested_start, address, service, status, created_at, updated_at, contact_name, clients(full_name, whatsapp)")
@@ -64,8 +65,14 @@ export default async function AdminTodayPage() {
       .lte("due_on", today)
       .order("due_on")
       .limit(20),
+    supabase.from("settings").select("operational_capacity").eq("id", 1).maybeSingle<{ operational_capacity: number | null }>(),
   ])
   const dueTasks = (tasks.data ?? []) as { id: string; title: string; due_on: string }[]
+  const agendaItems = agenda.data ?? []
+  const overbooked = findOverbooked(
+    agendaItems.map((a) => ({ id: a.id, start: a.confirmed_start, durationMinutes: a.duration_minutes })),
+    settings.data?.operational_capacity ?? 1,
+  )
 
   return (
     <>
@@ -109,7 +116,7 @@ export default async function AdminTodayPage() {
       <PendingSection items={pending.data ?? []} now={now} />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <AgendaSection items={agenda.data ?? []} />
+        <AgendaSection items={agendaItems} overbooked={overbooked} />
         <div className="flex flex-col gap-6">
           <InquiriesSection items={inquiries.data ?? []} />
           <UnpaidSection items={unpaid.data ?? []} />

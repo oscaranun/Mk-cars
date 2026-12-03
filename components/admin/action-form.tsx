@@ -1,7 +1,7 @@
 "use client"
 
 import { useActionState, useEffect, useRef, useTransition, type ReactNode } from "react"
-import { CheckCircle2, Loader2 } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react"
 import type { ActionState } from "@/app/admin/(panel)/crm-actions"
 import { primaryButtonClass } from "@/components/admin/ui"
 import { cn } from "@/lib/utils"
@@ -64,6 +64,12 @@ export function ActionForm({
             </span>
           )}
         </p>
+        {state.ok && state.warning && (
+          <p role="status" className={cn("flex items-start gap-1.5 text-sm text-amber-200", inline && "basis-full")}>
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {state.warning}
+          </p>
+        )}
       </div>
     </form>
   )

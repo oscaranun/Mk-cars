@@ -6,14 +6,15 @@ import { getAdminClient } from "@/lib/admin/auth"
 import { isValidDate, isValidTime, todayArgentina } from "@/lib/admin/format"
 import { EXPENSE_CATEGORY, PAYMENT_METHOD } from "@/lib/admin/labels"
 import { toArgentinaTimestamp } from "@/lib/booking"
+import { overlapWarning } from "@/lib/admin/overlap"
 import type { ActionState } from "./crm-actions"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const fail = (message: string): ActionState => ({ ok: false, message })
-const done = (message: string): ActionState => {
+const done = (message: string, warning: string | null = null): ActionState => {
   revalidatePath("/admin", "layout")
-  return { ok: true, message }
+  return { ok: true, message, warning }
 }
 
 const text = (data: FormData, key: string, max = 500) => String(data.get(key) ?? "").trim().slice(0, max)
@@ -79,10 +80,6 @@ async function loadAppointment(id: string) {
   return { supabase, current: data } as const
 }
 
-/** Scheduling (overlaps and travel time) is coordinated manually by the team, so no slot is ever blocked. */
-async function checkFutureSlot(..._ignored: unknown[]): Promise<ActionState | null> {
-  return null
-}
 
 export async function quickSetTurnStatus(_prev: ActionState, data: FormData): Promise<ActionState> {
   const id = text(data, "appointment_id", 36)
@@ -101,8 +98,6 @@ export async function quickSetTurnStatus(_prev: ActionState, data: FormData): Pr
 
   if (status === "esperando_cliente") {
     if (!start) return fail("Cargá primero la fecha y el horario del turno.")
-    const blocked = await checkFutureSlot(supabase, id, start, current)
-    if (blocked) return blocked
     const { error } = await supabase.rpc("manage_appointment", {
       p_id: id,
       p_action: "propose",
@@ -113,17 +108,17 @@ export async function quickSetTurnStatus(_prev: ActionState, data: FormData): Pr
       p_reason: null,
     })
     if (error) return dbError(error, "No se pudo registrar la propuesta.")
-    return done("Propuesta registrada: el turno espera la respuesta del cliente.")
-  }
-
-  if (status === "confirmado" && start) {
-    const blocked = await checkFutureSlot(supabase, id, start, current)
-    if (blocked) return blocked
+    return done(
+      "Propuesta registrada: el turno espera la respuesta del cliente.",
+      await overlapWarning(supabase, id, start, current.duration_minutes),
+    )
   }
 
   const { error } = await supabase.rpc("admin_set_appointment_status", { p_id: id, p_status: status })
   if (error) return dbError(error, "No se pudo cambiar el estado del turno.")
-  return done("Estado del turno actualizado.")
+  const warning =
+    status === "confirmado" && start ? await overlapWarning(supabase, id, start, current.duration_minutes) : null
+  return done("Estado del turno actualizado.", warning)
 }
 
 export async function quickSetServiceState(_prev: ActionState, data: FormData): Promise<ActionState> {
@@ -154,10 +149,6 @@ export async function quickReschedule(_prev: ActionState, data: FormData): Promi
   const { supabase, current } = loaded
 
   const start = toArgentinaTimestamp(date, time)
-  if (["confirmado", "esperando_cliente"].includes(current.status)) {
-    const blocked = await checkFutureSlot(supabase, id, start, current)
-    if (blocked) return blocked
-  }
 
   const { error } = await supabase.rpc("admin_reschedule_appointment", {
     p_id: id,
@@ -165,7 +156,9 @@ export async function quickReschedule(_prev: ActionState, data: FormData): Promi
     p_reason: text(data, "reason", 300) || null,
   })
   if (error) return dbError(error, "No se pudo cambiar la fecha.")
-  return done(new Date(start).getTime() < Date.now() ? "Fecha histórica guardada." : "Fecha y horario actualizados.")
+  const isPast = new Date(start).getTime() < Date.now()
+  if (isPast) return done("Fecha histórica guardada.")
+  return done("Fecha y horario actualizados.", await overlapWarning(supabase, id, start, current.duration_minutes))
 }
 
 export async function quickAdjustPrice(_prev: ActionState, data: FormData): Promise<ActionState> {
