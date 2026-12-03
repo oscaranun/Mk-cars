@@ -7,7 +7,15 @@ import type { RealFlow } from "@/lib/cashflow/real"
 import type { Config } from "@/lib/cashflow/types"
 import { Stat, fieldClass, secondaryButtonClass, primaryButtonClass } from "@/components/admin/ui"
 import { LaborGuarantee } from "./labor-guarantee"
-import { BreakdownBars, DailyChart, IncomeExpenseChart, PaybackChart, shortMonth } from "./real-charts"
+import {
+  BreakdownBars,
+  DailyChart,
+  IncomeExpenseChart,
+  PaybackChart,
+  operatingDays,
+  operatingRange,
+  shortMonth,
+} from "./real-charts"
 
 const whole = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
 const money = (v: number) => whole.format(v)
@@ -39,7 +47,7 @@ export function RealFlowTab({
   canEdit: boolean
   onOpenMaster: () => void
 }) {
-  const currentMonth = flow.today.slice(0, 7)
+  const currentMonth = flow.months.find((m) => m.source === "partial")?.month ?? flow.today.slice(0, 7)
   const [selected, setSelected] = useState(currentMonth)
   const [scope, setScope] = useState<"month" | "period">("period")
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -72,10 +80,7 @@ export function RealFlowTab({
       )
     : monthMovements
   const days = useMemo(() => {
-    const [y, mo] = selected.split("-").map(Number)
-    const count = new Date(Date.UTC(y, mo, 0)).getUTCDate()
-    return Array.from({ length: count }, (_, i) => {
-      const date = `${selected}-${String(i + 1).padStart(2, "0")}`
+    return operatingDays(selected).map((date) => {
       const rows = monthMovements.filter((m) => m.date === date && !m.excluded && m.section !== "investment")
       return {
         date,
@@ -132,7 +137,8 @@ export function RealFlowTab({
         {flow.firstDate
           ? `Datos reales del panel desde ${new Date(`${flow.firstDate}T12:00:00-03:00`).toLocaleDateString("es-AR")} hasta hoy (${flow.daysElapsed} días). `
           : "Todavía no hay movimientos registrados. "}
-        Los meses proyectados usan el promedio real y los recurrentes cargados en Master.
+        Cada mes va del 6 al 5 del mes siguiente (mes operativo). Los meses proyectados usan el promedio real y los
+        recurrentes cargados en Master.
       </p>
 
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -266,6 +272,7 @@ export function RealFlowTab({
                       onClick={() => setSelected(m.month)}
                     >
                       <span className="capitalize text-foreground">{shortMonth(m.month)}</span>
+                      <span className="text-[11px] text-muted-foreground">{operatingRange(m.month)}</span>
                       <span className={m.source === "forecast" ? "text-amber-200/80" : "text-muted-foreground"}>
                         {sourceLabel[m.source]}
                       </span>
@@ -387,7 +394,7 @@ export function RealFlowTab({
 
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby="month-detail-title">
         <h2 id="month-detail-title" className="font-semibold capitalize">
-          {longMonth(selected)} · día a día
+          {longMonth(selected)} ({operatingRange(selected)}) · día a día
         </h2>
         {selected > currentMonth ? (
           <p className="text-sm text-muted-foreground">Es un mes proyectado: todavía no tiene movimientos reales.</p>
@@ -407,7 +414,7 @@ export function RealFlowTab({
                   />
                 </label>
                 <Link
-                  href={`/admin/finanzas?mes=${selected}`}
+                  href={`/admin/finanzas?modo=operativo&periodo=${selected}`}
                   className="text-sm text-electric underline-offset-4 hover:underline"
                 >
                   Editar movimientos en Finanzas

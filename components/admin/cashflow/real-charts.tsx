@@ -21,6 +21,26 @@ export const shortMonth = (month: string) =>
     timeZone: "America/Argentina/Buenos_Aires",
   })
 
+const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+/** Operating month keyed by its start month: runs from the 6th to the 5th of the next month. */
+export const operatingRange = (month: string) => {
+  const m = Number(month.slice(5, 7))
+  return `6 ${SHORT_MONTHS[m - 1]} – 5 ${SHORT_MONTHS[m % 12]}`
+}
+
+export const operatingDays = (month: string) => {
+  const start = new Date(`${month}-06T12:00:00Z`)
+  const end = new Date(start)
+  end.setUTCMonth(end.getUTCMonth() + 1)
+  const count = Math.round((end.getTime() - start.getTime()) / 86_400_000)
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(start)
+    d.setUTCDate(d.getUTCDate() + i)
+    return d.toISOString().slice(0, 10)
+  })
+}
+
 function ChartFrame({ title, legend, children }: { title: string; legend: React.ReactNode; children: React.ReactNode }) {
   return (
     <figure className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border bg-card p-4">

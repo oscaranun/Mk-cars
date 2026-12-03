@@ -1,6 +1,9 @@
 import { addMonth, argentinaDate, expenseBucket, laborCost, roundCash } from "./model"
 import { normalizeConcept, validateConfig } from "./config"
+import { OPERATING_DAY, operatingKeyFor, operatingPeriod } from "./period"
 import type { Bucket, Config, Dataset } from "./types"
+
+const OPERATING_DAY_TEXT = String(OPERATING_DAY).padStart(2, "0")
 
 export type SectionKey = "sales" | Bucket
 export const SECTION_LABELS: Record<SectionKey, string> = {
@@ -112,7 +115,7 @@ function amount(value: number | string) {
 export function buildRealFlow(input: Config, data: Dataset, today: string): RealFlow {
   const config = validateConfig(input)
   const setup = config.actual
-  const currentMonth = today.slice(0, 7)
+  const currentMonth = operatingKeyFor(today)
   const excluded = new Set(setup.excluded)
   const movements: Movement[] = []
   const demo = new Set(data.demoClientIds)
@@ -130,7 +133,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     if (row.ledger && row.date > today) return
     movements.push({
       ...row,
-      month: row.date.slice(0, 7),
+      month: operatingKeyFor(row.date),
       direction: directionOf(row.section),
       excluded: excluded.has(row.id),
     })
@@ -202,7 +205,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
   for (const adj of setup.adjustments)
     push({
       id: adj.id,
-      date: `${adj.month}-01`,
+      date: `${adj.month}-${OPERATING_DAY_TEXT}`,
       origin: "ajuste",
       section: adj.bucket,
       concept: adj.label,
@@ -248,7 +251,8 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     child.values[m.month] = roundCash((child.values[m.month] ?? 0) + m.amount)
   }
 
-  const startDate = setup.startMonth && firstLedger && `${setup.startMonth}-01` < firstLedger ? `${setup.startMonth}-01` : firstLedger
+  const configuredStart = setup.startMonth ? `${setup.startMonth}-${OPERATING_DAY_TEXT}` : null
+  const startDate = configuredStart && firstLedger && configuredStart < firstLedger ? configuredStart : firstLedger
   const daysElapsed = startDate && startDate <= today ? dayDistance(startDate, today) + 1 : 0
   const futureMonths = months.filter((m) => m.source === "forecast").map((m) => m.month)
   const recurringKeys = new Map<string, Set<string>>()
@@ -307,7 +311,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
             delete line.projected[month]
           }
     const ledgerSales = active.filter((m) => m.ledger && m.section === "sales").reduce((s, m) => s + m.amount, 0)
-    const remainingDays = daysInMonth(currentMonth) - Number(today.slice(8, 10))
+    const remainingDays = Math.max(0, dayDistance(today, operatingPeriod(currentMonth).to))
     const currentSales = roundCash(
       salesFor(currentMonth) + (daysElapsed ? (ledgerSales / daysElapsed) * remainingDays : 0),
     )
@@ -410,7 +414,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
   if (paybackMonths !== null) {
     const date = new Date(`${today}T12:00:00Z`)
     date.setUTCDate(date.getUTCDate() + Math.round(paybackMonths * AVERAGE_MONTH_DAYS))
-    paybackMonth = date.toISOString().slice(0, 7)
+    paybackMonth = operatingKeyFor(date.toISOString().slice(0, 10))
   }
   return {
     labor,
