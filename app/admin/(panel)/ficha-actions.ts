@@ -6,6 +6,7 @@ import { getAdminClient } from "@/lib/admin/auth"
 import { isValidDate, isValidTime, todayArgentina } from "@/lib/admin/format"
 import { EXPENSE_CATEGORY, PANEL_VEHICLE_CATEGORY, PAYMENT_METHOD } from "@/lib/admin/labels"
 import { toArgentinaTimestamp } from "@/lib/booking"
+import { overlapWarning } from "@/lib/admin/overlap"
 import type { ActionState } from "./crm-actions"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -53,6 +54,7 @@ export async function saveTurnoData(_prev: ActionState, data: FormData): Promise
   const discount = amount(data, "discount") ?? 0
   if (address.length < 3) return fail("Ingresá la dirección.")
 
+  let warning: string | null = null
   if (date || time) {
     if (!isValidDate(date) || !isValidTime(time)) return fail("Completá fecha y hora válidas.")
     const start = toArgentinaTimestamp(date, time)
@@ -62,6 +64,7 @@ export async function saveTurnoData(_prev: ActionState, data: FormData): Promise
       p_reason: "Editado desde la ficha",
     })
     if (error) return dbError(error, "No se pudo cambiar la fecha.")
+    if (new Date(start).getTime() >= Date.now()) warning = await overlapWarning(supabase, id, start)
   }
 
   const { error } = await supabase
@@ -76,7 +79,7 @@ export async function saveTurnoData(_prev: ActionState, data: FormData): Promise
     })
     .eq("id", id)
   if (error) return dbError(error, "No se pudieron guardar los datos.")
-  return done("Ficha actualizada.")
+  return { ...done("Ficha actualizada."), warning }
 }
 
 export async function setTurnoBarrio(_prev: ActionState, data: FormData): Promise<ActionState> {
