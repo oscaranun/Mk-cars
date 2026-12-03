@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react"
+import { findOverbooked } from "@/lib/admin/overlap"
 import { updatePrices, updateSettings } from "@/app/admin/(panel)/crm-actions"
 import { saveTransferSettings } from "@/app/admin/(panel)/offer-actions"
 import { parsePrices } from "@/lib/prices"
@@ -55,19 +56,29 @@ function shiftMonth(month: string, delta: number) {
 
 const startOf = (a: ApptRow) => a.confirmed_start ?? a.requested_start
 
-function CalendarItem({ appt: a }: { appt: ApptRow }) {
+function CalendarItem({ appt: a, overlapping }: { appt: ApptRow; overlapping: boolean }) {
+  const end = new Date(new Date(startOf(a)).getTime() + (a.duration_minutes || 90) * 60_000)
   return (
     <Link
       href={`/admin/turnos/${a.id}`}
       className={cn(
-        "truncate rounded-lg px-1.5 py-1 text-[11px] leading-tight transition hover:brightness-125",
+        "flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] leading-tight transition hover:brightness-125",
         a.status === "confirmado" && "bg-primary text-white",
         a.status === "realizado" && "bg-emerald-500/25 text-emerald-200",
         ["solicitado", "reprogramado", "esperando_cliente"].includes(a.status) && "bg-amber-300/20 text-amber-100",
+        overlapping && "ring-2 ring-inset ring-red-400",
       )}
-      title={`${formatTime(startOf(a))} ${a.contact_name ?? a.clients?.full_name ?? ""} — ${APPOINTMENT_STATUS[a.status]}`}
+      title={`${formatTime(startOf(a))}–${formatTime(end)} ${a.contact_name ?? a.clients?.full_name ?? ""} — ${APPOINTMENT_STATUS[a.status]}${overlapping ? " — Horario superpuesto" : ""}`}
     >
-      <span className="tabular-nums">{formatTime(startOf(a))}</span> {a.contact_name ?? a.clients?.full_name ?? "Cliente"}
+      {overlapping && (
+        <>
+          <AlertTriangle className="size-3 shrink-0 text-red-300" aria-hidden="true" />
+          <span className="sr-only">Superpuesto:</span>
+        </>
+      )}
+      <span className="truncate">
+        <span className="tabular-nums">{formatTime(startOf(a))}</span> {a.contact_name ?? a.clients?.full_name ?? "Cliente"}
+      </span>
     </Link>
   )
 }
@@ -117,6 +128,10 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
     byDay.set(day, [...(byDay.get(day) ?? []), a])
   }
   for (const list of byDay.values()) list.sort((a, b) => (startOf(a) ?? "").localeCompare(startOf(b) ?? ""))
+  const overbooked = findOverbooked(
+    (calendar.data ?? []).map((a) => ({ id: a.id, start: startOf(a), durationMinutes: a.duration_minutes })),
+    settings.data?.operational_capacity ?? 1,
+  )
 
   const firstWeekday = (new Date(`${monthStart}T00:00:00Z`).getUTCDay() + 6) % 7
   const daysInMonth = Number(addDays(nextMonth, -1).slice(8, 10))
@@ -177,6 +192,9 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-primary" /> Confirmado</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-amber-300" /> Por confirmar</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-emerald-400" /> Realizado</span>
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="size-3 text-red-300" aria-hidden="true" /> Horario superpuesto
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -189,19 +207,32 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
             {cells.map((day, idx) => {
               if (!day) return <div key={`empty-${idx}`} aria-hidden="true" />
               const items = byDay.get(day) ?? []
-                return (
+              const clashes = items.filter((a) => overbooked.has(a.id)).length
+              return (
                 <div
                   key={day}
                   className={cn(
                     "flex min-h-24 flex-col gap-1 rounded-2xl border border-border/70 bg-surface p-1.5",
-                  day === today && "border-electric",
+                    day === today && "border-electric",
                   )}
                 >
-                  <span className={cn("px-1 text-xs tabular-nums", day === today ? "font-semibold text-electric" : "text-muted-foreground")}>
-                    {Number(day.slice(8))}
-                  </span>
+                  <div className="flex items-center justify-between gap-1 px-1">
+                    <span className={cn("text-xs tabular-nums", day === today ? "font-semibold text-electric" : "text-muted-foreground")}>
+                      {Number(day.slice(8))}
+                    </span>
+                    {clashes > 0 && (
+                      <span
+                        className="inline-flex items-center gap-0.5 rounded-full bg-red-500/15 px-1.5 text-[10px] font-medium text-red-200"
+                        title={`${clashes} turnos con horario superpuesto`}
+                      >
+                        <AlertTriangle className="size-2.5" aria-hidden="true" />
+                        {clashes}
+                        <span className="sr-only"> turnos superpuestos</span>
+                      </span>
+                    )}
+                  </div>
                   {items.slice(0, 3).map((a) => (
-                    <CalendarItem key={a.id} appt={a} />
+                    <CalendarItem key={a.id} appt={a} overlapping={overbooked.has(a.id)} />
                   ))}
                   {items.length > 3 && (
                     <details className="group flex flex-col gap-1">
@@ -211,7 +242,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                       </summary>
                       <div className="mt-1 flex flex-col gap-1">
                         {items.slice(3).map((a) => (
-                          <CalendarItem key={a.id} appt={a} />
+                          <CalendarItem key={a.id} appt={a} overlapping={overbooked.has(a.id)} />
                         ))}
                       </div>
                     </details>

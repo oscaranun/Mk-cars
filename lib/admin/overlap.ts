@@ -12,6 +12,37 @@ type Row = {
 const LOOKBACK_MS = 12 * 60 * 60 * 1000
 const DEFAULT_DURATION = 90
 
+type Slot = { id: string; start: string | null; durationMinutes: number | null }
+
+/**
+ * Returns the ids of appointments that share a moment with more appointments than
+ * the team can run in parallel, so capacity 2 only flags a third concurrent turno.
+ */
+export function findOverbooked(slots: Slot[], capacity = 1): Set<string> {
+  const events: { at: number; delta: 1 | -1; id: string }[] = []
+  for (const slot of slots) {
+    if (!slot.start) continue
+    const s = new Date(slot.start).getTime()
+    if (Number.isNaN(s)) continue
+    events.push({ at: s, delta: 1, id: slot.id })
+    events.push({ at: s + (slot.durationMinutes || DEFAULT_DURATION) * 60_000, delta: -1, id: slot.id })
+  }
+  // Ends sort before starts at the same instant: back-to-back turnos do not overlap.
+  events.sort((a, b) => a.at - b.at || a.delta - b.delta)
+
+  const active = new Set<string>()
+  const flagged = new Set<string>()
+  for (const event of events) {
+    if (event.delta === -1) {
+      active.delete(event.id)
+      continue
+    }
+    active.add(event.id)
+    if (active.size > Math.max(1, capacity)) for (const id of active) flagged.add(id)
+  }
+  return flagged
+}
+
 /**
  * Scheduling is coordinated by hand, so overlaps never block a save.
  * This only describes the clash so the team can decide.
