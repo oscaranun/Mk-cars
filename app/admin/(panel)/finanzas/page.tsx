@@ -6,8 +6,12 @@ import { FinanceEditForm } from "@/components/admin/ficha/finance-edit-form"
 import { FinanceForm, type FinanceConcept } from "@/components/admin/ficha/finance-form"
 import { Card, EmptyState, PageHeader, SectionTitle, Stat, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { requireAdmin } from "@/lib/admin/auth"
-import { formatDate, isValidDate, money, startOfArgentinaDay, todayArgentina } from "@/lib/admin/format"
-import { INVESTMENT_EXPENSE_CATEGORIES, PAYMENT_METHOD } from "@/lib/admin/labels"
+import { FinancePeriodSelector, FinancePeriodSummary, periodQuery } from "@/components/admin/finance-period"
+import { addDays, formatDate, money, startOfArgentinaDay, todayArgentina } from "@/lib/admin/format"
+import { PAYMENT_METHOD } from "@/lib/admin/labels"
+import { previousPeriod, resolvePeriod, summarizePeriod, type Period, type PeriodSummary } from "@/lib/cashflow/period"
+import { buildRealFlow } from "@/lib/cashflow/real"
+import { loadCashflowConfig, loadCashflowData } from "@/lib/cashflow/server"
 
 export const metadata = { title: "Finanzas" }
 
@@ -25,14 +29,42 @@ type Movement = {
   method: string | null
 }
 
-type Filters = { mes?: string; q?: string; tipo?: string; concepto?: string; sub?: string }
+type Filters = {
+  modo?: string
+  periodo?: string
+  mes?: string
+  desde?: string
+  hasta?: string
+  q?: string
+  tipo?: string
+  concepto?: string
+  sub?: string
+}
 
 const SIN_SUB = "__sin"
 
-function monthBounds(month: string) {
-  const [y, m] = month.split("-").map(Number)
-  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`
-  return { from: `${month}-01`, to: `${next}-01` }
+type PeriodReport =
+  | { ok: true; summary: PeriodSummary; previous: PeriodSummary }
+  | { ok: false; message: string }
+
+async function loadPeriodReport(
+  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
+  period: Period,
+  today: string,
+): Promise<PeriodReport> {
+  try {
+    const [settings, data] = await Promise.all([loadCashflowConfig(supabase), loadCashflowData(supabase, today)])
+    if (!settings) return { ok: false, message: "Falta la configuración del flujo de fondos para calcular saldos e inversiones." }
+    const flow = buildRealFlow(settings.config, data, today)
+    const opening = settings.config.actual.openingCash
+    return {
+      ok: true,
+      summary: summarizePeriod(flow, data, period, opening),
+      previous: summarizePeriod(flow, data, previousPeriod(period), opening),
+    }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "No se pudieron calcular los indicadores." }
+  }
 }
 
 function normalize(value: string) {
@@ -43,15 +75,17 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
   const { supabase } = await requireAdmin()
   const params = await searchParams
   const today = todayArgentina()
-  const allTime = params.mes === "todo"
-  const month = !allTime && params.mes && isValidDate(`${params.mes}-01`) ? params.mes : today.slice(0, 7)
-  const { from, to } = allTime ? { from: "2000-01-01", to: "2100-01-01" } : monthBounds(month)
+  const period = resolvePeriod(params, today)
+  const from = period.from
+  const to = addDays(period.to, 1)
   const q = (params.q ?? "").slice(0, 120)
   const tipo = params.tipo === "ingreso" || params.tipo === "gasto" ? params.tipo : ""
   const conceptFilter = (params.concepto ?? "").slice(0, 60)
   const subFilter = (params.sub ?? "").slice(0, 60)
+  const keep = { q: q || undefined, tipo: tipo || undefined, concepto: conceptFilter || undefined, sub: subFilter || undefined }
+  const periodParams = periodQuery(period)
 
-  const [concepts, payments, others, expenses] = await Promise.all([
+  const [concepts, payments, others, expenses, report, unpaid, scheduled] = await Promise.all([
     supabase.from("finance_concepts").select("id, kind, name").order("name"),
     supabase
       .from("payments")
@@ -73,7 +107,32 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
       .gte("spent_on", from)
       .lt("spent_on", to)
       .limit(5000),
+    loadPeriodReport(supabase, period, today),
+    supabase
+      .from("appointments")
+      .select("id, agreed_price, adjusted_price, discount, amount_paid, confirmed_start, requested_start")
+      .eq("status", "realizado")
+      .neq("payment_status", "pagado")
+      .limit(1000),
+    supabase
+      .from("expenses")
+      .select("id, amount")
+      .is("voided_at", null)
+      .eq("is_demo", false)
+      .gt("spent_on", today)
+      .limit(1000),
   ])
+
+  const periodEnd = startOfArgentinaDay(to)
+  const receivables = (unpaid.data ?? [])
+    .filter((a) => (a.confirmed_start ?? a.requested_start ?? "") < periodEnd)
+    .map((a) => {
+      const price = a.adjusted_price ?? Math.max(0, Number(a.agreed_price ?? 0) - Number(a.discount ?? 0))
+      return Math.max(0, Number(price) - Number(a.amount_paid ?? 0))
+    })
+    .filter((v) => v > 0)
+  const receivable = receivables.reduce((s, v) => s + v, 0)
+  const payable = (scheduled.data ?? []).reduce((s, e) => s + Number(e.amount), 0)
 
   type PaymentRow = {
     id: string
@@ -141,13 +200,7 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
 
   const filtered = Boolean(q || tipo || conceptFilter || subFilter)
   const income = movements.filter((m) => m.type === "ingreso").reduce((s, m) => s + m.amount, 0)
-  const investmentIds = new Set(
-    (expenses.data ?? []).filter((e) => INVESTMENT_EXPENSE_CATEGORIES.has(e.category)).map((e) => e.id),
-  )
-  const invested = movements
-    .filter((m) => m.type === "gasto" && investmentIds.has(m.id))
-    .reduce((s, m) => s + m.amount, 0)
-  const spent = movements.filter((m) => m.type === "gasto").reduce((s, m) => s + m.amount, 0) - invested
+  const spent = movements.filter((m) => m.type === "gasto").reduce((s, m) => s + m.amount, 0)
   const conceptList = (concepts.data ?? []) as FinanceConcept[]
   const pendingSub = all.filter((m) => m.source === "manual" && !m.subconcept).length
 
@@ -167,7 +220,8 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
 
   const conceptOptions = [...new Set(all.map((m) => m.concept))].sort((a, b) => a.localeCompare(b))
   const subOptions = [...new Set(all.map((m) => m.subconcept).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b))
-  const periodLabel = allTime ? "de todo el historial" : "del mes"
+  const periodLabel = "del período"
+  const periodHref = (extra: Record<string, string> = {}) => `?${new URLSearchParams({ ...periodParams, ...extra })}`
 
   return (
     <div className="flex flex-col gap-6">
@@ -177,7 +231,31 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
       />
 
       <Card className="flex flex-col gap-4">
+        <SectionTitle>Período</SectionTitle>
+        <FinancePeriodSelector period={period} today={today} keep={keep} />
+        {report.ok ? (
+          <FinancePeriodSummary
+            summary={report.summary}
+            previous={report.previous}
+            previousLabel={previousPeriod(period).label}
+            receivable={receivable}
+            receivableCount={receivables.length}
+            payable={payable}
+            payableCount={scheduled.data?.length ?? 0}
+          />
+        ) : (
+          <p role="alert" className="rounded-2xl border border-red-400/40 p-4 text-sm text-red-200">
+            {report.message}
+          </p>
+        )}
+      </Card>
+
+      <Card className="flex flex-col gap-4">
+        <SectionTitle>Buscar movimientos</SectionTitle>
         <form method="get" role="search" className="flex flex-col gap-3">
+          {Object.entries(periodParams).map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <label htmlFor="q" className="sr-only">
@@ -192,14 +270,8 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
               className={`${fieldClass} pl-9`}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="mes" className="text-xs text-muted-foreground">
-                Mes
-              </label>
-              <input id="mes" name="mes" type="month" defaultValue={allTime ? "" : month} className={fieldClass} />
-            </div>
-            <div className="flex flex-col gap-1">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="col-span-2 flex flex-col gap-1 sm:col-span-1">
               <label htmlFor="tipo" className="text-xs text-muted-foreground">
                 Tipo
               </label>
@@ -236,27 +308,21 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
                 <option value={SIN_SUB}>Sin subconcepto</option>
               </select>
             </div>
-            <div className="col-span-2 flex items-end gap-2 sm:col-span-1">
+            <div className="col-span-2 flex items-end gap-2 sm:col-span-4">
               <button type="submit" className={`${secondaryButtonClass} min-h-11 flex-1`}>
                 Filtrar
               </button>
             </div>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <Link
-              href={`?mes=todo${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-              className="text-electric underline-offset-4 hover:underline"
-            >
-              Ver todo el historial
-            </Link>
-            {(filtered || allTime) && (
-              <Link href="?" className="text-muted-foreground underline-offset-4 hover:underline">
+            {filtered && (
+              <Link href={periodHref()} className="text-muted-foreground underline-offset-4 hover:underline">
                 Limpiar filtros
               </Link>
             )}
             {pendingSub > 0 && (
               <Link
-                href={`?mes=${allTime ? "todo" : month}&sub=${SIN_SUB}`}
+                href={periodHref({ sub: SIN_SUB })}
                 className="text-amber-300 underline-offset-4 hover:underline"
               >
                 {pendingSub} sin subconcepto para revisar
@@ -265,18 +331,12 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
           </div>
         </form>
 
-        <dl className={`grid grid-cols-1 gap-3 ${invested > 0 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
-          <Stat label={`Ingresos ${periodLabel}${filtered ? " (filtrado)" : ""}`} value={money(income)} />
-          <Stat label={`Gastos operativos ${periodLabel}${filtered ? " (filtrado)" : ""}`} value={money(spent)} />
-          <Stat label="Resultado operativo" value={money(income - spent)} />
-          {invested > 0 && (
-            <Stat
-              label="Inversiones en equipamiento"
-              value={money(invested)}
-              hint={`Salida de caja. Saldo de caja: ${money(income - spent - invested)}`}
-            />
-          )}
-        </dl>
+        {filtered && (
+          <dl className="grid grid-cols-2 gap-3">
+            <Stat label="Ingresos (filtrado)" value={money(income)} />
+            <Stat label="Gastos (filtrado)" value={money(spent)} />
+          </dl>
+        )}
 
         {breakdown.length > 0 && (
           <details className="group rounded-xl border border-border" open={filtered}>
