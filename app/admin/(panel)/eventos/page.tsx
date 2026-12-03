@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin/auth"
 import { createEvent, updateEvent } from "@/app/admin/(panel)/event-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { EventLinkShare } from "@/components/admin/event-link-share"
+import { EventNeighborhoodSend } from "@/components/admin/event-neighborhood-send"
 import { Badge, Card, EmptyState, Field, PageHeader, SectionTitle, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { todayArgentina } from "@/lib/admin/format"
 import { formatEventDate, isEventOver, type EventFlyer } from "@/lib/events"
@@ -117,6 +118,20 @@ export default async function EventosPage() {
                 <EventLinkShare
                   link={link}
                   message={[e.title, when, e.button_label ? `${e.button_label} acá:` : ""].filter(Boolean).join("\n")}
+                />
+
+                <EventNeighborhoodSend
+                  eventId={e.id}
+                  defaultQuery={e.place ?? ""}
+                  defaultMessage={[
+                    `Hola {nombre}! ${e.title}`,
+                    when,
+                    `${e.button_label || "Reservá tu turno"} acá: ${link}`,
+                    "",
+                    "Si no querés recibir más avisos, respondé BAJA.",
+                  ]
+                    .filter((line, i) => line !== "" || i === 3)
+                    .join("\n")}
                 />
 
                 <details className="rounded-2xl border border-border p-4">

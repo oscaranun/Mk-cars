@@ -26,6 +26,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "precios", href: "/admin/precios", label: "Lista de precios", hidden: true },
   { key: "agenda-servicios", href: "/admin/agenda-servicios", label: "Agenda de servicios", hidden: true },
   { key: "zonas", href: "/admin/zonas", label: "Zonas y recorridos", hidden: true },
+  { key: "barrios", href: "/admin/barrios", label: "Barrios", hidden: true },
 ]
 
 export const USERS_SECTION = { key: "usuarios", href: "/admin/usuarios", label: "Usuarios" } as const

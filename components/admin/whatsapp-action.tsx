@@ -5,7 +5,7 @@ import { Check, Copy } from "lucide-react"
 import { secondaryButtonClass } from "@/components/admin/ui"
 import { waMeUrl, whatsappWebUrl } from "@/lib/whatsapp"
 
-function isMobileDevice() {
+export function isMobileDevice() {
   const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } }
   if (nav.userAgentData?.mobile) return true
   if (/Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(nav.userAgent)) return true

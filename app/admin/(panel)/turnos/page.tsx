@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, ChevronRight, Plus } from "lucide-react"
+import { AlertTriangle, ChevronRight, MapPinOff, Plus } from "lucide-react"
 import { BookingLinkButton } from "@/components/admin/booking-link-button"
 import { DeletedNotice } from "@/components/admin/deleted-notice"
 import { DuplicateDeleteButton, ManualDuplicateDeleteButton } from "@/components/admin/duplicate-notice"
+import { QuickBarrioForm } from "@/components/admin/quick-barrio-form"
 import { TurnosViews } from "@/components/admin/turnos-views"
 import { Badge, EmptyState, PageHeader, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { requireAdmin } from "@/lib/admin/auth"
@@ -24,6 +25,7 @@ type Row = {
   agreed_price: number | null
   client_id: string | null
   contact_name: string | null
+  neighborhood: string | null
   client: { full_name: string; whatsapp: string | null } | null
 }
 
@@ -36,23 +38,25 @@ const FILTERS = [
   { key: "cancelado", label: "Cancelados" },
 ] as const
 
-type SearchParams = Promise<{ estado?: string; q?: string; eliminada?: string }>
+type SearchParams = Promise<{ estado?: string; q?: string; barrio?: string; eliminada?: string }>
 
 export default async function TurnosPage({ searchParams }: { searchParams: SearchParams }) {
   const { supabase } = await requireAdmin()
-  const { estado = "", q = "", eliminada } = await searchParams
+  const { estado = "", q = "", barrio, eliminada } = await searchParams
   const status = FILTERS.some((f) => f.key === estado) ? estado : ""
   const search = q.trim().slice(0, 60)
+  const missingBarrio = barrio === "sin"
 
   let query = supabase
     .from("appointments")
     .select(
-      "id, status, payment_status, service, requested_start, confirmed_start, agreed_price, client_id, contact_name, client:clients!inner(full_name, whatsapp, is_demo)",
+      "id, status, payment_status, service, requested_start, confirmed_start, agreed_price, client_id, contact_name, neighborhood, client:clients!inner(full_name, whatsapp, is_demo)",
     )
     .eq("client.is_demo", false)
     .order("requested_start", { ascending: false, nullsFirst: false })
     .limit(200)
   if (status) query = query.eq("status", status)
+  if (missingBarrio) query = query.or('neighborhood.is.null,neighborhood.eq.""')
   const { data } = await query.returns<Row[]>()
 
   const needle = search.toLowerCase()
@@ -69,10 +73,11 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
   const upcoming = rows.filter((r) => r.start && new Date(r.start).getTime() >= now).reverse()
   const past = rows.filter((r) => !r.start || new Date(r.start).getTime() < now)
 
-  const hrefFor = (key: string) => {
+  const hrefFor = (key: string, onlyMissingBarrio = missingBarrio) => {
     const params = new URLSearchParams()
     if (key) params.set("estado", key)
     if (search) params.set("q", search)
+    if (onlyMissingBarrio) params.set("barrio", "sin")
     const qs = params.toString()
     return qs ? `/admin/turnos?${qs}` : "/admin/turnos"
   }
@@ -114,6 +119,7 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
       <div className="flex flex-col gap-3">
         <form method="get" className="flex gap-2">
           {status && <input type="hidden" name="estado" value={status} />}
+          {missingBarrio && <input type="hidden" name="barrio" value="sin" />}
           <label htmlFor="q" className="sr-only">
             Buscar
           </label>
@@ -138,6 +144,20 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
               {f.label}
             </Link>
           ))}
+          <span aria-hidden="true" className="mx-1 w-px self-stretch bg-border" />
+          <Link
+            href={hrefFor(status, !missingBarrio)}
+            aria-pressed={missingBarrio}
+            className={cn(
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-4 text-sm transition",
+              missingBarrio
+                ? "border-amber-300/50 bg-amber-400/15 text-amber-100"
+                : "border-border bg-card text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <MapPinOff className="size-4" aria-hidden="true" />
+            Sin barrio
+          </Link>
         </nav>
       </div>
 
@@ -170,6 +190,7 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                   </div>
                   <span className="truncate text-sm text-muted-foreground">
                     {r.start ? formatDateTime(r.start) : "Sin fecha"} · {r.service}
+                    {r.neighborhood?.trim() ? ` · ${r.neighborhood}` : ""}
                     {r.agreed_price ? ` · ${money(r.agreed_price)}` : ""}
                   </span>
                 </div>
@@ -181,6 +202,12 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                 </div>
               )}
               </div>
+              {!r.neighborhood?.trim() && (
+                <div className="flex items-center gap-2 border-t border-border px-4 py-2">
+                  <MapPinOff className="size-4 shrink-0 text-amber-300" aria-hidden="true" />
+                  <QuickBarrioForm appointmentId={r.id} clientName={r.contact_name || r.client?.full_name || "este turno"} />
+                </div>
+              )}
               {r.duplicate && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-300/20 px-4 py-2">
                   <span className="text-xs text-amber-200">Mismo cliente y horario que otro turno</span>
