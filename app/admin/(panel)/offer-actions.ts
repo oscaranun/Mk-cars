@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import type { PostgrestError } from "@supabase/supabase-js"
 import type { ActionState } from "@/app/admin/(panel)/crm-actions"
 import { getAdminClient } from "@/lib/admin/auth"
-import { isValidDate, isValidTime } from "@/lib/admin/format"
+import { isValidDate, isValidTime, todayArgentina } from "@/lib/admin/format"
 import { normalizeWhatsapp, toArgentinaTimestamp } from "@/lib/booking"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -167,6 +167,13 @@ export async function createManualAppointment(_prev: ActionState, data: FormData
   const price = amount(data, "price")
   if (price === "invalid") return fail("Revisá el precio.")
 
+  const date = text(data, "date", 10)
+  const time = text(data, "time", 5)
+  if (date && !time) return fail("Indicá también la hora del turno.")
+  if (time && !date) return fail("Indicá también la fecha del turno.")
+  if (date && (!isValidDate(date) || !isValidTime(time))) return fail("Revisá la fecha y la hora del turno.")
+  if (date && date < todayArgentina()) return fail("La fecha del turno no puede ser anterior a hoy.")
+
   let vehicles: unknown = []
   try {
     vehicles = JSON.parse(text(data, "vehicles", 5000) || "[]")
@@ -206,6 +213,13 @@ export async function createManualAppointment(_prev: ActionState, data: FormData
   },
   })
   if (error) return dbError(error, "No se pudo crear el turno.")
+  if (date) {
+    const { error: scheduleError } = await supabase
+      .from("appointments")
+      .update({ requested_start: toArgentinaTimestamp(date, time) })
+      .eq("id", id)
+    if (scheduleError) console.error("[offers] schedule error:", scheduleError.code, scheduleError.message)
+  }
   revalidatePath("/admin", "layout")
   redirect(`/admin/turnos/${id}?creado=1`)
 }
