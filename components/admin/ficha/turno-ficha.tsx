@@ -1,4 +1,5 @@
 import { MessageCircle, Trash2 } from "lucide-react"
+import { BarrioInput } from "@/components/barrio-input"
 import {
   addTurnoNote,
   addVehicle,
@@ -157,7 +158,7 @@ export function TurnoFicha({ ficha }: { ficha: Ficha }) {
                   <input id="d-address" name="address" defaultValue={ficha.address} required className={fieldClass} />
                 </Field>
                 <Field label="Barrio" htmlFor="d-hood">
-                  <input id="d-hood" name="neighborhood" defaultValue={ficha.neighborhood ?? ""} className={fieldClass} />
+                  <BarrioInput id="d-hood" defaultValue={ficha.neighborhood ?? ""} className={fieldClass} />
                 </Field>
                 <Field label="Operario" htmlFor="d-op">
                   <input id="d-op" name="operator" defaultValue={ficha.operator ?? ""} className={fieldClass} />

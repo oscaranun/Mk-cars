@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { CheckCircle2, Frown, Loader2, MapPin, MessageCircle, Smile, XCircle } from "lucide-react"
+import { BarrioInput } from "@/components/barrio-input"
 import { COVERAGE_BOUNDS, isInCoverage } from "@/lib/coverage"
 import { whatsappUrl } from "@/lib/site"
 import { cn } from "@/lib/utils"
@@ -301,7 +302,12 @@ export function AddressInput({
 
       <input type="hidden" name="lat" value={coords?.lat ?? ""} />
       <input type="hidden" name="lng" value={coords?.lng ?? ""} />
-      <input type="hidden" name="neighborhood" value={neighborhood} />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="neighborhood" className="text-sm font-medium text-foreground">
+          Barrio
+        </label>
+        <BarrioInput id="neighborhood" className={className} value={neighborhood} onChange={setNeighborhood} />
+      </div>
 
       <div id={`${listId}-status`} aria-live="polite" className="min-h-0 text-xs">
         {status === "inside" && (

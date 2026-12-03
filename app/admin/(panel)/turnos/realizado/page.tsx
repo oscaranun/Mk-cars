@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { registerCompletedService } from "@/app/admin/(panel)/offer-actions"
 import { ActionForm } from "@/components/admin/action-form"
+import { BarrioInput } from "@/components/barrio-input"
 import { Card, Field, PageHeader, SectionTitle, TextLink, fieldClass } from "@/components/admin/ui"
 import { WHATSAPP_DEFAULT_PREFIX } from "@/lib/booking"
 import { requireAdmin } from "@/lib/admin/auth"
@@ -96,7 +97,7 @@ export default async function CompletedServicePage() {
               <input id="address" name="address" required minLength={5} maxLength={200} className={fieldClass} />
             </Field>
             <Field label="Barrio" htmlFor="neighborhood">
-              <input id="neighborhood" name="neighborhood" maxLength={120} className={fieldClass} />
+              <BarrioInput id="neighborhood" className={fieldClass} />
             </Field>
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm">
