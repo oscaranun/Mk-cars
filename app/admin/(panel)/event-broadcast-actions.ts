@@ -41,8 +41,12 @@ const normalize = (value: string) =>
     .replace(/\s+/g, " ")
     .trim()
 
+const PAGE_SIZE = 1000
+const ADDRESS_MATCH_LABEL = "Coincide en la dirección"
+
 type ApptRow = {
   neighborhood: string | null
+  address: string | null
   confirmed_start: string | null
   requested_start: string | null
   client: {
@@ -63,31 +67,39 @@ export async function searchNeighborhoodClients(eventId: string, query: string):
   const needle = normalize(String(query).slice(0, 80))
   if (needle.length < 3) return { ok: false, message: "Escribí al menos 3 letras del barrio." }
 
-  const [{ data: rows, error }, { data: sends }] = await Promise.all([
-    s.supabase
+  // Supabase caps each response at 1000 rows, so page through every appointment.
+  const rows: ApptRow[] = []
+  for (let from = 0; from < 50_000; from += PAGE_SIZE) {
+    const { data, error } = await s.supabase
       .from("appointments")
       .select(
-        "neighborhood, confirmed_start, requested_start, client:clients(id, full_name, whatsapp, whatsapp_opt_out_at, marketing_consent, archived_at, is_demo)",
+        "neighborhood, address, confirmed_start, requested_start, client:clients(id, full_name, whatsapp, whatsapp_opt_out_at, marketing_consent, archived_at, is_demo)",
       )
-      .not("neighborhood", "is", null)
-      .neq("status", "cancelado")
-      .limit(5000),
-    s.supabase.from("event_whatsapp_sends").select("client_id, sent_at").eq("event_id", eventId),
-  ])
-  if (error) {
-    console.error("[events] neighborhood search failed:", error.code)
-    return { ok: false, message: "No se pudo buscar el barrio." }
+      .or("neighborhood.not.is.null,address.not.is.null")
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) {
+      console.error("[events] neighborhood search failed:", error.code)
+      return { ok: false, message: "No se pudo buscar el barrio." }
+    }
+    rows.push(...((data ?? []) as unknown as ApptRow[]))
+    if (!data || data.length < PAGE_SIZE) break
   }
+  const { data: sends } = await s.supabase.from("event_whatsapp_sends").select("client_id, sent_at").eq("event_id", eventId)
 
   const sentByClient = new Map((sends ?? []).map((r) => [r.client_id as string, r.sent_at as string]))
   const variants = new Map<string, number>()
   const byClient = new Map<string, NeighborhoodClient>()
 
-  for (const row of (rows ?? []) as unknown as ApptRow[]) {
+  for (const row of rows) {
     const c = row.client
-    const hood = row.neighborhood?.trim()
-    if (!c || !hood || c.archived_at || c.is_demo) continue
-    if (!normalize(hood).includes(needle)) continue
+    if (!c || c.archived_at || c.is_demo) continue
+    const neighborhood = row.neighborhood?.trim()
+    const address = row.address?.trim()
+    let hood: string
+    if (neighborhood && normalize(neighborhood).includes(needle)) hood = neighborhood
+    else if (address && normalize(address).includes(needle)) hood = ADDRESS_MATCH_LABEL
+    else continue
     variants.set(hood, (variants.get(hood) ?? 0) + 1)
     const when = row.confirmed_start ?? row.requested_start
     const existing = byClient.get(c.id)
