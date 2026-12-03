@@ -38,6 +38,8 @@ type ClientDetail = {
   created_at: string
   last_interaction_at: string | null
   marketing_consent: boolean
+  marketing_consent_at: string | null
+  whatsapp_opt_out_at: string | null
   privacy_consent_at: string | null
   archived_at: string | null
   archive_reason: string | null
@@ -82,7 +84,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const { data: client } = await supabase
     .from("clients")
     .select(
-      `id, full_name, whatsapp, email, source, notes, created_at, last_interaction_at, marketing_consent, privacy_consent_at, archived_at, archive_reason,
+      `id, full_name, whatsapp, email, source, notes, created_at, last_interaction_at, marketing_consent, marketing_consent_at, whatsapp_opt_out_at, privacy_consent_at, archived_at, archive_reason,
        vehicles(id, category, category_label, brand, model, plate, created_at),
        inquiries(id, created_at, service, commercial_status, source),
        appointments(id, requested_start, confirmed_start, service, status, address, payment_status, amount_paid, adjusted_price, agreed_price),
@@ -138,6 +140,13 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{client.full_name}</h1>
               {client.archived_at && <Badge tone="warning">Archivado</Badge>}
+              {client.whatsapp_opt_out_at ? (
+                <Badge tone="warning">Pidió no recibir avisos</Badge>
+              ) : client.marketing_consent ? (
+                <Badge tone="success">Acepta promociones</Badge>
+              ) : (
+                <Badge tone="neutral">Sin permiso de promociones</Badge>
+              )}
             </div>
             <p className="text-sm text-muted-foreground">
               Cliente desde {formatDate(client.created_at)} · Origen: {client.source}
@@ -214,6 +223,13 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               />
               Acepta recibir promociones
             </label>
+            <p className="text-xs text-muted-foreground">
+              {client.marketing_consent
+                ? `Aceptó promociones${client.marketing_consent_at ? ` el ${formatDateTime(client.marketing_consent_at)}` : ""}.`
+                : "No aceptó recibir promociones."}
+              {client.whatsapp_opt_out_at &&
+                ` Pidió no recibir más avisos el ${formatDateTime(client.whatsapp_opt_out_at)}: no aparece en los envíos por barrio.`}
+            </p>
             <p className="text-xs text-muted-foreground">
               Consentimiento de privacidad: {client.privacy_consent_at ? formatDateTime(client.privacy_consent_at) : "no registrado"}
             </p>
