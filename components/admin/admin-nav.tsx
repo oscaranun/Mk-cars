@@ -58,7 +58,7 @@ const ICONS: Record<string, LucideIcon> = {
 type Item = (typeof SECTIONS)[number]
 
 const NESTED_UNDER: Record<string, string[]> = {
-  "/admin/configuracion": [USERS_SECTION.href, "/admin/precios", "/admin/zonas", "/admin/agenda-servicios", "/admin/actividad"],
+  "/admin/configuracion": [USERS_SECTION.href, "/admin/precios", "/admin/zonas", "/admin/barrios", "/admin/agenda-servicios", "/admin/actividad"],
   "/admin/finanzas": ["/admin/movimientos", "/admin/cobros", "/admin/caja", "/admin/gastos-fijos", "/admin/cierre"],
 }
 

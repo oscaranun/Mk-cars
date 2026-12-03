@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ChevronRight, History, MapPinned, Route, ShieldCheck, type LucideIcon } from "lucide-react"
+import { Building2, ChevronRight, History, MapPinned, Route, ShieldCheck, type LucideIcon } from "lucide-react"
 import { PageHeader } from "@/components/admin/ui"
 import { requireAdmin } from "@/lib/admin/auth"
 import { allowedKeys } from "@/lib/admin/permissions"
@@ -21,6 +21,13 @@ const OPTIONS: { key: string; href: string; title: string; description: string; 
     title: "Zonas y recorridos",
     description: "Días por zona, unidades móviles y capacidad.",
     icon: MapPinned,
+  },
+  {
+    key: "barrios",
+    href: "/admin/barrios",
+    title: "Barrios",
+    description: "La lista de barrios que se elige al reservar.",
+    icon: Building2,
   },
   {
     key: "agenda-servicios",
