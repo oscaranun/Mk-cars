@@ -369,6 +369,16 @@ export function Booking({
                 </label>
               </fieldset>
 
+              <label className="flex cursor-pointer items-start gap-3 px-1">
+                <input type="checkbox" name="marketing" className="mt-0.5 size-4 accent-primary" />
+                <span className="flex flex-col">
+                  <span className="text-sm text-white">Quiero recibir promociones por WhatsApp</span>
+                  <span className="text-xs text-muted-foreground">
+                    Ofertas y avisos de MK en tu barrio. Podés darte de baja cuando quieras respondiendo BAJA.
+                  </span>
+                </span>
+              </label>
+
               <div className="flex flex-col gap-2 rounded-2xl bg-surface px-4 py-3 text-sm">
                 <p className="text-white text-pretty">
                   No elegís fecha ni hora: te enviamos por WhatsApp las opciones de turno disponibles para que aceptes la que
