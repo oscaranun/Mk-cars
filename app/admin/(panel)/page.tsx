@@ -11,6 +11,7 @@ import {
   type AgendaAppt,
   type OpenInquiry,
   type PendingAppt,
+  type UnpaidAppointment,
   type UnpaidService,
 } from "@/components/admin/today-sections"
 import { requireAdmin } from "@/lib/admin/auth"
@@ -26,7 +27,7 @@ export default async function AdminTodayPage() {
   const now = Date.now()
   const today = todayArgentina()
 
-  const [pending, agenda, inquiries, unpaid, tasks, settings] = await Promise.all([
+  const [pending, agenda, inquiries, unpaid, tasks, settings, unpaidAppts] = await Promise.all([
     supabase
       .from("appointments")
       .select("id, requested_start, address, service, status, created_at, updated_at, contact_name, clients(full_name, whatsapp)")
@@ -66,6 +67,16 @@ export default async function AdminTodayPage() {
       .order("due_on")
       .limit(20),
     supabase.from("settings").select("operational_capacity").eq("id", 1).maybeSingle<{ operational_capacity: number | null }>(),
+    supabase
+      .from("appointments")
+      .select("id, confirmed_start, service, agreed_price, payment_status, contact_name, clients!inner(full_name, is_demo)")
+      .eq("clients.is_demo", false)
+      .in("status", ["confirmado", "realizado"])
+      .in("payment_status", ["pendiente", "parcial"])
+      .lt("confirmed_start", new Date(now).toISOString())
+      .order("confirmed_start", { ascending: true })
+      .limit(30)
+      .returns<UnpaidAppointment[]>(),
   ])
   const dueTasks = (tasks.data ?? []) as { id: string; title: string; due_on: string }[]
   const agendaItems = agenda.data ?? []
@@ -119,7 +130,7 @@ export default async function AdminTodayPage() {
         <AgendaSection items={agendaItems} overbooked={overbooked} />
         <div className="flex flex-col gap-6">
           <InquiriesSection items={inquiries.data ?? []} />
-          <UnpaidSection items={unpaid.data ?? []} />
+          <UnpaidSection items={unpaid.data ?? []} appointments={unpaidAppts.data ?? []} />
         </div>
       </div>
     </>
