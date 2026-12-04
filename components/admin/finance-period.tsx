@@ -170,7 +170,7 @@ export function FinancePeriodSelector({
 
       <p className="text-xs text-muted-foreground">
         {period.label}
-        {period.mode === "operativo" ? " · del día 6 al 5 del mes siguiente" : ""}
+        {period.mode === "operativo" ? " · del día 5 al 4 del mes siguiente" : ""}
         {period.to > today ? " · período en curso" : ""}
         {" · "}
         <Link

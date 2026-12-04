@@ -390,7 +390,7 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
               name="desde"
               type="date"
               required
-              defaultValue={allTime ? `${today.slice(0, 7)}-01` : from}
+              defaultValue={from}
               className={fieldClass}
             />
           </div>
