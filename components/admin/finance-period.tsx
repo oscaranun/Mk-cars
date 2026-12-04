@@ -230,6 +230,14 @@ export function FinancePeriodSummary({
           <Stat label="Saldo inicial de caja" value={money(s.openingCash)} />
           <Stat label="Saldo final de caja" value={money(s.closingCash)} />
         </dl>
+        <dl className="flex flex-col gap-1 rounded-3xl border border-electric bg-card p-4 shadow-soft">
+          <dt className="text-xs font-medium text-electric">Saldo en cuenta (sin inversión inicial)</dt>
+          <dd className="text-3xl font-semibold tabular-nums tracking-tight">{money(s.accountCash)}</dd>
+          <dd className="text-xs leading-relaxed text-muted-foreground">
+            Saldo final de caja {money(s.closingCash)} + inversión inicial en equipamiento{" "}
+            {money(s.initialInvestedToDate)}
+          </dd>
+        </dl>
       </section>
 
       <section aria-labelledby="fp-inv" className="flex flex-col gap-3 rounded-2xl border border-border p-4">

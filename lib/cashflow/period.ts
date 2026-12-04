@@ -105,6 +105,8 @@ export type PeriodSummary = {
   ticket: number | null
   openingCash: number
   closingCash: number
+  initialInvestedToDate: number
+  accountCash: number
   investedToDate: number
   recoveredToDate: number
   roi: number | null
@@ -147,6 +149,8 @@ export function summarizePeriod(flow: RealFlow, data: Dataset, period: Period, o
 
   const toDate = active.filter((m) => m.date <= period.to)
   const investedToDate = total(toDate, (m) => m.section === "investment")
+  const initialInvestedToDate = total(toDate, (m) => m.section === "investment" && isInitialInvestment(m))
+  const closingCash = roundCash(openingCash + net)
   const recoveredToDate = roundCash(
     toDate.reduce(
       (s, m) =>
@@ -185,7 +189,9 @@ export function summarizePeriod(flow: RealFlow, data: Dataset, period: Period, o
     washes,
     ticket: washes > 0 ? roundCash(serviceIncome / washes) : null,
     openingCash,
-    closingCash: roundCash(openingCash + net),
+    closingCash,
+    initialInvestedToDate,
+    accountCash: roundCash(closingCash + initialInvestedToDate),
     investedToDate,
     recoveredToDate,
     roi: investedToDate > 0 ? recoveredToDate / investedToDate : null,
