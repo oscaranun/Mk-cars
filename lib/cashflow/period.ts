@@ -2,9 +2,9 @@ import { addMonth, argentinaDate, roundCash } from "./model"
 import type { Movement, RealFlow } from "./real"
 import type { Dataset } from "./types"
 
-/** MK Cars opened on 6 Nov 2026; operating months run from the 6th to the 5th of the next month. */
-export const OPERATIONS_START = "2026-11-06"
-export const OPERATING_DAY = 6
+/** MK Cars opened on 5 Nov 2026; operating months run from the 5th to the 4th of the next month. */
+export const OPERATIONS_START = "2026-11-05"
+export const OPERATING_DAY = 5
 
 export type PeriodMode = "operativo" | "calendario" | "personalizado"
 export type Period = { mode: PeriodMode; key: string; from: string; to: string; label: string }
