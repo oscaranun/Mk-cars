@@ -70,6 +70,8 @@ export type RecurringLine = {
 export type Adjustment = { id: string; month: string; label: string; bucket: Bucket; amount: number; note: string }
 export type ActualSetup = {
   startMonth: string | null
+  /** Exact first operating day (YYYY-MM-DD); takes precedence over startMonth. */
+  startDate: string | null
   openingCash: number
   investments: RealInvestment[]
   recurring: RecurringLine[]

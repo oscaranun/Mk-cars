@@ -27,6 +27,7 @@ export const DEFAULT_EMPLOYEES: Config["employees"] = [
 ]
 export const defaultActual = (): ActualSetup => ({
   startMonth: null,
+  startDate: null,
   openingCash: 0,
   investments: [],
   recurring: [],
@@ -47,6 +48,10 @@ function validateActual(
   if (!a || typeof a !== "object" || Array.isArray(a)) throw Error("Revisá el flujo real.")
   if (a.startMonth !== null && (typeof a.startMonth !== "string" || !MONTH.test(a.startMonth)))
     throw Error("Revisá el mes de inicio real.")
+  if (a.startDate === undefined) a.startDate = null
+  if (a.startDate !== null && (typeof a.startDate !== "string" || !DAY.test(a.startDate)))
+    throw Error("Revisá la fecha de inicio real.")
+  if (a.startDate) a.startMonth = a.startDate.slice(0, 7)
   number(a.openingCash, "el saldo inicial real", -1e12)
   number(a.horizon, "los meses a proyectar", 0, 24)
   if (!Number.isInteger(a.horizon)) throw Error("Los meses a proyectar deben ser enteros.")

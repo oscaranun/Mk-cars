@@ -123,12 +123,18 @@ export function CashflowMaster({ config, setConfig, data, disabled, today, money
         description="Desde cuándo se arma la planilla, con cuánto dinero arrancó la caja y cuántos meses se proyectan hacia adelante."
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <MonthField
-            label="Inicio real del negocio (vacío = primer movimiento)"
-            value={actual.startMonth}
-            optional
-            onChange={(startMonth) => setActual({ startMonth })}
-          />
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+            Inicio real del negocio (vacío = primer movimiento)
+            <input
+              type="date"
+              value={actual.startDate ?? (actual.startMonth ? `${actual.startMonth}-01` : "")}
+              max={today}
+              onChange={(e) =>
+                setActual({ startDate: e.target.value || null, startMonth: e.target.value ? e.target.value.slice(0, 7) : null })
+              }
+              className={fieldClass}
+            />
+          </label>
           <Numeric
             label="Saldo de caja inicial"
             value={actual.openingCash}

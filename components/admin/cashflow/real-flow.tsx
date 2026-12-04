@@ -82,8 +82,8 @@ export function RealFlowTab({
         income: rows.filter((r) => r.direction === "income").reduce((s, r) => s + r.amount, 0),
         expense: rows.filter((r) => r.direction === "expense").reduce((s, r) => s + r.amount, 0),
       }
-    })
-  }, [monthMovements, selected])
+    }).filter((d) => !flow.firstDate || d.date >= flow.firstDate)
+  }, [monthMovements, selected, flow.firstDate])
 
   const toggleExcluded = (id: string) =>
     setConfig((c) => {
