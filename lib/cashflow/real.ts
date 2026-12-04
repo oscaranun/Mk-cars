@@ -248,7 +248,9 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     child.values[m.month] = roundCash((child.values[m.month] ?? 0) + m.amount)
   }
 
-  const startDate = setup.startMonth && firstLedger && `${setup.startMonth}-01` < firstLedger ? `${setup.startMonth}-01` : firstLedger
+  const startDate =
+    setup.startDate ??
+    (setup.startMonth && firstLedger && `${setup.startMonth}-01` < firstLedger ? `${setup.startMonth}-01` : firstLedger)
   const daysElapsed = startDate && startDate <= today ? dayDistance(startDate, today) + 1 : 0
   const futureMonths = months.filter((m) => m.source === "forecast").map((m) => m.month)
   const recurringKeys = new Map<string, Set<string>>()
