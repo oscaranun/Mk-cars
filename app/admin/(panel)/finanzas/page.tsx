@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Pencil, Plus, Search, X } from "lucide-react"
+import { Download, Pencil, Plus, Search, X } from "lucide-react"
 import { deleteFinanceConcept, deleteFinanceEntry, saveFinanceConcept } from "@/app/admin/(panel)/ficha-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { FinanceEditForm } from "@/components/admin/ficha/finance-edit-form"
@@ -310,6 +310,43 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
             </div>
           </details>
         )}
+      </Card>
+
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <SectionTitle>Exportar informe a Excel</SectionTitle>
+          <p className="text-sm text-muted-foreground text-pretty">
+            Elegí cualquier rango de fechas. El archivo incluye un resumen, todos los movimientos con categoría,
+            subconcepto, cliente, medio de pago e importes, y totales por concepto.
+          </p>
+        </div>
+        <form method="get" action="/admin/exportar/finanzas" className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="exp-desde" className="text-xs text-muted-foreground">
+              Desde
+            </label>
+            <input
+              id="exp-desde"
+              name="desde"
+              type="date"
+              required
+              defaultValue={allTime ? `${today.slice(0, 7)}-01` : from}
+              className={fieldClass}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="exp-hasta" className="text-xs text-muted-foreground">
+              Hasta
+            </label>
+            <input id="exp-hasta" name="hasta" type="date" required defaultValue={today} className={fieldClass} />
+          </div>
+          <div className="col-span-2 flex items-end sm:col-span-1">
+            <button type="submit" className={`${secondaryButtonClass} min-h-11 w-full gap-2`}>
+              <Download className="size-4" aria-hidden="true" />
+              Descargar Excel
+            </button>
+          </div>
+        </form>
       </Card>
 
       <Card className="flex flex-col gap-4">
