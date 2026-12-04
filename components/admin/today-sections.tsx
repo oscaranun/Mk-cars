@@ -52,6 +52,7 @@ export type OpenInquiry = {
 
 export type UnpaidService = {
   id: string
+  appointment_id: string | null
   performed_at: string
   wash_type: string
   final_price: number

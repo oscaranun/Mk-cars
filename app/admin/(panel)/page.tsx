@@ -54,7 +54,7 @@ export default async function AdminTodayPage() {
       .returns<OpenInquiry[]>(),
     supabase
       .from("services")
-      .select("id, performed_at, wash_type, final_price, amount_paid, clients(id, full_name)")
+      .select("id, appointment_id, performed_at, wash_type, final_price, amount_paid, clients(id, full_name)")
       .neq("payment_status", "cobrado")
       .order("performed_at", { ascending: true })
       .limit(20)
@@ -79,6 +79,11 @@ export default async function AdminTodayPage() {
       .returns<UnpaidAppointment[]>(),
   ])
   const dueTasks = (tasks.data ?? []) as { id: string; title: string; due_on: string }[]
+  const unpaidAppointments = unpaidAppts.data ?? []
+  const listedAppointmentIds = new Set(unpaidAppointments.map((a) => a.id))
+  const unpaidServices = (unpaid.data ?? []).filter(
+    (s) => !s.appointment_id || !listedAppointmentIds.has(s.appointment_id),
+  )
   const agendaItems = agenda.data ?? []
   const overbooked = findOverbooked(
     agendaItems.map((a) => ({ id: a.id, start: a.confirmed_start, durationMinutes: a.duration_minutes })),
@@ -130,7 +135,7 @@ export default async function AdminTodayPage() {
         <AgendaSection items={agendaItems} overbooked={overbooked} />
         <div className="flex flex-col gap-6">
           <InquiriesSection items={inquiries.data ?? []} />
-          <UnpaidSection items={unpaid.data ?? []} appointments={unpaidAppts.data ?? []} />
+          <UnpaidSection items={unpaidServices} appointments={unpaidAppointments} />
         </div>
       </div>
     </>
