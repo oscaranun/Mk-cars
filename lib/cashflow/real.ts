@@ -57,6 +57,8 @@ export type Movement = {
   subconcept: string
   detail: string
   amount: number
+  /** "transferencia" | "efectivo" for ledger rows; empty for config investments and manual adjustments. */
+  method: string
   excluded: boolean
   ledger: boolean
 }
@@ -152,6 +154,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       subconcept: p.method ? p.method.charAt(0).toUpperCase() + p.method.slice(1) : "",
       detail: "",
       amount: amount(p.amount),
+      method: p.method ?? "",
       ledger: true,
     })
   }
@@ -169,6 +172,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       subconcept: i.subconcept ?? "",
       detail: i.notes ?? "",
       amount: amount(i.amount),
+      method: i.method ?? "",
       ledger: true,
     })
   }
@@ -184,6 +188,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       subconcept: e.subconcept ?? "",
       detail: e.notes ?? "",
       amount: amount(e.amount),
+      method: e.method ?? "",
       ledger: true,
     })
   }
@@ -197,6 +202,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       subconcept: inv.paidBy ? `Aportó ${inv.paidBy}` : "",
       detail: inv.note,
       amount: roundCash(inv.amount),
+      method: "",
       ledger: false,
     })
   for (const adj of setup.adjustments)
@@ -209,6 +215,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       subconcept: "Ajuste manual",
       detail: adj.note,
       amount: roundCash(adj.amount),
+      method: "",
       ledger: false,
     })
   movements.sort((a, b) => (a.date === b.date ? a.concept.localeCompare(b.concept) : a.date < b.date ? -1 : 1))

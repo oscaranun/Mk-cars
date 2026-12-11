@@ -98,6 +98,7 @@ export type CashExpense = {
   description: string | null
   subconcept?: string | null
   notes?: string | null
+  method?: string | null
   voided_at: string | null
   is_demo: boolean
 }
@@ -108,6 +109,7 @@ export type CashIncome = {
   concept: string
   subconcept?: string | null
   notes?: string | null
+  method?: string | null
   is_demo: boolean
 }
 export type CashService = {
