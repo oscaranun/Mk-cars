@@ -237,9 +237,13 @@ export function FinancePeriodSummary({
             Saldo final de caja {money(s.closingCash)} + inversión inicial en equipamiento{" "}
             {money(s.initialInvestedToDate)}
           </dd>
-          <dd className="mt-2 grid grid-cols-2 gap-3 border-t border-border pt-3">
+          <dd className="mt-2 grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs text-muted-foreground">Transferencia (banco)</span>
+              <span className="text-xs text-muted-foreground">Lemon</span>
+              <span className="text-lg font-semibold tabular-nums">{money(s.accountByMethod.lemon)}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Galicia (transferencia)</span>
               <span className="text-lg font-semibold tabular-nums">{money(s.accountByMethod.transfer)}</span>
             </div>
             <div className="flex flex-col gap-0.5">

@@ -18,10 +18,9 @@ const SOURCES: [string, string][] = [
 ]
 
 const METHODS: [string, string][] = [
+  ["lemon", "Lemon"],
+  ["transferencia", "Galicia (transferencia)"],
   ["efectivo", "Efectivo"],
-  ["transferencia", "Transferencia"],
-  ["mercadopago", "Mercado Pago"],
-  ["otro", "Otro"],
 ]
 
 function todayInMendoza() {

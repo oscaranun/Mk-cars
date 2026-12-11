@@ -14,7 +14,7 @@ import {
   thClass,
 } from "@/components/admin/ui"
 import { formatDate, money } from "@/lib/admin/format"
-import { EXPENSE_CATEGORY, PAYMENT_METHOD } from "@/lib/admin/labels"
+import { EXPENSE_CATEGORY, PAYMENT_METHOD, PAYMENT_METHOD_OPTIONS } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
 
 export type CashPayment = { id: string; amount: number; method: string; paid_at: string; client: string; service: string }
@@ -178,7 +178,7 @@ export function DayExpenses({ expenses, day, today }: { expenses: CashExpense[];
           </div>
           <Field label="Medio" htmlFor="exp-method">
             <select id="exp-method" name="method" required defaultValue="efectivo" className={fieldClass}>
-              {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+              {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

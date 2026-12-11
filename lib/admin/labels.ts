@@ -55,11 +55,17 @@ export const PAYMENT_STATUS: Record<string, string> = {
 }
 
 export const PAYMENT_METHOD: Record<string, string> = {
+  lemon: "Lemon",
+  transferencia: "Galicia (transferencia)",
   efectivo: "Efectivo",
-  transferencia: "Transferencia",
   mercadopago: "Mercado Pago",
   otro: "Otro",
 }
+
+/** Methods offered in the panel selectors, in display order. Mercado Pago and Otro stay valid only to label older records. */
+export const PAYMENT_METHOD_OPTIONS = (["lemon", "transferencia", "efectivo"] as const).map(
+  (value) => [value, PAYMENT_METHOD[value]] as const,
+)
 
 export const EXPENSE_CATEGORY: Record<string, string> = {
   productos: "Productos",

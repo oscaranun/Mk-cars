@@ -7,7 +7,7 @@ import { Badge, Card, Field, PageHeader, TextLink, fieldClass } from "@/componen
 import { requireAdmin } from "@/lib/admin/auth"
 import { activePayments } from "@/lib/admin/payments"
 import { formatDate, money } from "@/lib/admin/format"
-import { PAYMENT_METHOD } from "@/lib/admin/labels"
+import { PAYMENT_METHOD_OPTIONS } from "@/lib/admin/labels"
 
 export const metadata: Metadata = { title: "Editar ingreso" }
 
@@ -83,7 +83,7 @@ export default async function EditIncomePage({ params }: { params: Promise<{ id:
               </Field>
               <Field label="Medio de pago" htmlFor="method">
                 <select id="method" name="method" defaultValue={payment.method} className={fieldClass}>
-                  {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+                  {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>

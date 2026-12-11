@@ -4,7 +4,7 @@ import { useState } from "react"
 import { registerPayment } from "@/app/admin/(panel)/ficha-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { Field, fieldClass } from "@/components/admin/ui"
-import { PAYMENT_METHOD } from "@/lib/admin/labels"
+import { PAYMENT_METHOD_OPTIONS } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
 
 export function PaymentForm({ appointmentId, balance }: { appointmentId: string; balance: string }) {
@@ -41,7 +41,7 @@ export function PaymentForm({ appointmentId, balance }: { appointmentId: string;
         )}
         <Field label="Medio" htmlFor="pay-method" className={mode === "total" ? "col-span-2" : undefined}>
           <select id="pay-method" name="method" defaultValue="transferencia" className={fieldClass}>
-            {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+            {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

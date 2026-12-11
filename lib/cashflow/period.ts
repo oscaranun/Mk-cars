@@ -108,7 +108,7 @@ export type PeriodSummary = {
   initialInvestedToDate: number
   accountCash: number
   /** accountCash split by payment method; `other` holds the opening balance and rows without a method. */
-  accountByMethod: { transfer: number; cash: number; other: number }
+  accountByMethod: { lemon: number; transfer: number; cash: number; other: number }
   investedToDate: number
   recoveredToDate: number
   roi: number | null
@@ -154,13 +154,15 @@ export function summarizePeriod(flow: RealFlow, data: Dataset, period: Period, o
   const initialInvestedToDate = total(toDate, (m) => m.section === "investment" && isInitialInvestment(m))
   const closingCash = roundCash(openingCash + net)
   // Initial investment is added back in accountCash, so leaving it out keeps both splits consistent.
-  const byMethod = { transfer: 0, cash: 0, other: openingBalance }
+  const byMethod = { lemon: 0, transfer: 0, cash: 0, other: openingBalance }
   for (const m of toDate) {
     if (m.section === "investment" && isInitialInvestment(m)) continue
-    const key = m.method === "transferencia" ? "transfer" : m.method === "efectivo" ? "cash" : "other"
+    const key =
+      m.method === "lemon" ? "lemon" : m.method === "transferencia" ? "transfer" : m.method === "efectivo" ? "cash" : "other"
     byMethod[key] += signed(m)
   }
   const accountByMethod = {
+    lemon: roundCash(byMethod.lemon),
     transfer: roundCash(byMethod.transfer),
     cash: roundCash(byMethod.cash),
     other: roundCash(byMethod.other),
