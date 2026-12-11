@@ -42,7 +42,7 @@ const normalize = (value: string) =>
     .trim()
 
 const PAGE_SIZE = 1000
-const ADDRESS_MATCH_LABEL = "Coincide en la dirección"
+const ADDRESS_MATCH_LABEL = "por dirección"
 
 type ApptRow = {
   neighborhood: string | null
@@ -98,7 +98,7 @@ export async function searchNeighborhoodClients(eventId: string, query: string):
     const address = row.address?.trim()
     let hood: string
     if (neighborhood && normalize(neighborhood).includes(needle)) hood = neighborhood
-    else if (address && normalize(address).includes(needle)) hood = ADDRESS_MATCH_LABEL
+    else if (address && normalize(address).includes(needle)) hood = `${neighborhood || "Sin barrio"} (${ADDRESS_MATCH_LABEL})`
     else continue
     variants.set(hood, (variants.get(hood) ?? 0) + 1)
     const when = row.confirmed_start ?? row.requested_start
