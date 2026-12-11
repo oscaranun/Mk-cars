@@ -166,6 +166,41 @@ export async function markFlyerSent(eventId: string, clientId: string): Promise<
   return { ok: true }
 }
 
+const MAX_BULK = 500
+
+export async function markFlyerSentBulk(eventId: string, clientIds: string[]): Promise<SimpleResult> {
+  const s = await session()
+  if (!s) return { ok: false, message: "Sesión vencida. Volvé a ingresar." }
+  if (!UUID_RE.test(eventId) || !Array.isArray(clientIds)) return { ok: false, message: "Datos inválidos." }
+  const ids = [...new Set(clientIds)].filter((id) => typeof id === "string" && UUID_RE.test(id))
+  if (ids.length === 0) return { ok: false, message: "No hay clientes marcados." }
+  if (ids.length > MAX_BULK) return { ok: false, message: `Máximo ${MAX_BULK} clientes por vez.` }
+
+  const { data: allowed, error: readError } = await s.supabase
+    .from("clients")
+    .select("id")
+    .in("id", ids)
+    .is("whatsapp_opt_out_at", null)
+  if (readError) {
+    console.error("[events] bulk mark read failed:", readError.code)
+    return { ok: false, message: "No se pudo registrar el envío." }
+  }
+  const sentAt = new Date().toISOString()
+  const rows = (allowed ?? []).map((c) => ({
+    event_id: eventId,
+    client_id: c.id as string,
+    sent_by_email: s.email,
+    sent_at: sentAt,
+  }))
+  if (rows.length === 0) return { ok: true }
+  const { error } = await s.supabase.from("event_whatsapp_sends").upsert(rows)
+  if (error) {
+    console.error("[events] bulk mark failed:", error.code)
+    return { ok: false, message: "No se pudo registrar el envío." }
+  }
+  return { ok: true }
+}
+
 export async function setWhatsappOptOut(clientId: string, optOut: boolean): Promise<SimpleResult> {
   const s = await session()
   if (!s) return { ok: false, message: "Sesión vencida. Volvé a ingresar." }

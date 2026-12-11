@@ -1,9 +1,10 @@
 "use client"
 
 import { useId, useMemo, useState, useTransition, type FormEvent } from "react"
-import { Check, MessageCircle, Search, UserX } from "lucide-react"
+import { Check, Copy, MessageCircle, Search, UserX } from "lucide-react"
 import {
   markFlyerSent,
+  markFlyerSentBulk,
   searchNeighborhoodClients,
   setWhatsappOptOut,
   type NeighborhoodClient,
@@ -40,6 +41,8 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
   const [onlyConsent, setOnlyConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searching, startSearch] = useTransition()
+  const [marking, startMarking] = useTransition()
+  const [copied, setCopied] = useState(false)
 
   function search(e: FormEvent) {
     e.preventDefault()
@@ -53,15 +56,8 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
       setClients(result.clients)
       setVariants(result.variants)
       setActiveVariants(new Set(result.variants.map((v) => v.name)))
-      const anyConsent = result.clients.some((c) => c.promoConsent && !c.optedOut)
-      setOnlyConsent(anyConsent)
-      setSelected(
-        new Set(
-          result.clients
-            .filter((c) => isSendable(c) && (!anyConsent || c.promoConsent))
-            .map((c) => c.id),
-        ),
-      )
+      setOnlyConsent(false)
+      setSelected(new Set(result.clients.filter(isSendable).map((c) => c.id)))
     })
   }
 
@@ -98,6 +94,31 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
     openWhatsapp(client.phone, text)
     const result = await markFlyerSent(eventId, client.id)
     if (!result.ok) setError(result.message)
+  }
+
+  async function copyNumbers() {
+    const numbers = queue.map((c) => c.phone).filter(Boolean).join("\n")
+    try {
+      await navigator.clipboard.writeText(numbers)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setError("No se pudieron copiar los números.")
+    }
+  }
+
+  function markQueueSent() {
+    const ids = queue.map((c) => c.id)
+    setError(null)
+    startMarking(async () => {
+      const result = await markFlyerSentBulk(eventId, ids)
+      if (!result.ok) {
+        setError(result.message)
+        return
+      }
+      const now = new Date().toISOString()
+      setClients((list) => list?.map((c) => (ids.includes(c.id) ? { ...c, sentAt: now } : c)) ?? null)
+    })
   }
 
   async function toggleOptOut(client: NeighborhoodClient) {
@@ -304,6 +325,37 @@ export function EventNeighborhoodSend({ eventId, defaultQuery, defaultMessage }:
                 Se abre WhatsApp con el mensaje listo para cada cliente; vos tocás enviar y volvés para el siguiente. El panel
                 recuerda a quién ya se lo mandaste.
               </p>
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-2xl border border-border p-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">Enviar a todos juntos (lista de difusión)</p>
+                <p className="text-pretty text-xs text-muted-foreground">
+                  Copiá los números de los {queue.length} marcados y pegalos en una lista de difusión de WhatsApp Business.
+                  Cada uno lo recibe como mensaje privado, sin ver a los demás. Solo les llega a quienes tienen agendado el
+                  número de MK. Después tocá &quot;Marcar como enviados&quot;.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={queue.length === 0}
+                  onClick={copyNumbers}
+                  className={`${secondaryButtonClass} disabled:opacity-60`}
+                >
+                  {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                  {copied ? "Números copiados" : `Copiar ${queue.length} números`}
+                </button>
+                <button
+                  type="button"
+                  disabled={queue.length === 0 || marking}
+                  onClick={markQueueSent}
+                  className={`${secondaryButtonClass} disabled:opacity-60`}
+                >
+                  <Check className="size-4" aria-hidden="true" />
+                  {marking ? "Guardando..." : "Marcar como enviados"}
+                </button>
+              </div>
             </div>
           </>
         )}
