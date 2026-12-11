@@ -7,7 +7,7 @@ import { Badge, Card, Field, PageHeader, SectionTitle, TextLink, dangerButtonCla
 import { requireAdmin } from "@/lib/admin/auth"
 import { activePayments } from "@/lib/admin/payments"
 import { formatDate, money, todayArgentina } from "@/lib/admin/format"
-import { EXPENSE_CATEGORY, PAYMENT_METHOD } from "@/lib/admin/labels"
+import { EXPENSE_CATEGORY, PAYMENT_METHOD_OPTIONS } from "@/lib/admin/labels"
 
 export const metadata: Metadata = { title: "Editar gasto" }
 
@@ -87,7 +87,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
                 </Field>
                 <Field label="Medio de pago" htmlFor="method">
                   <select id="method" name="method" defaultValue={expense.method} className={fieldClass}>
-                    {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+                    {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
                       </option>

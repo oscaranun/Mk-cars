@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/admin/action-form"
 import { AppointmentVehicleTools, type ClientVehicle } from "@/components/admin/appointment-vehicle-tools"
 import { Badge, EmptyState, Field, TextLink, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { formatDateTime, money } from "@/lib/admin/format"
-import { APPOINTMENT_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, PANEL_VEHICLE_CATEGORY, appointmentTone, paymentTone, vehicleCategoryLabel } from "@/lib/admin/labels"
+import { APPOINTMENT_STATUS, PAYMENT_METHOD_OPTIONS, PAYMENT_STATUS, PANEL_VEHICLE_CATEGORY, appointmentTone, paymentTone, vehicleCategoryLabel } from "@/lib/admin/labels"
 
 export type PricingLine = {
   appointment_id: string
@@ -165,7 +165,7 @@ export function ClientAppointmentPricing({
                 </Field>
                 <Field label="Medio" htmlFor={`method-${a.id}`}>
                   <select id={`method-${a.id}`} name="method" defaultValue="efectivo" className={compactField}>
-                    {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+                    {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
                       </option>

@@ -4,7 +4,7 @@ import { useState } from "react"
 import { addFinanceEntry } from "@/app/admin/(panel)/ficha-actions"
 import { ActionForm } from "@/components/admin/action-form"
 import { Field, fieldClass } from "@/components/admin/ui"
-import { PAYMENT_METHOD } from "@/lib/admin/labels"
+import { PAYMENT_METHOD_OPTIONS } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
 
 export type FinanceConcept = { id: string; kind: "ingreso" | "gasto" | "subconcepto"; name: string }
@@ -114,7 +114,7 @@ export function FinanceForm({ concepts, today }: { concepts: FinanceConcept[]; t
         </Field>
         <Field label="Medio" htmlFor="f-method">
           <select id="f-method" name="method" defaultValue="efectivo" className={fieldClass}>
-            {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+            {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

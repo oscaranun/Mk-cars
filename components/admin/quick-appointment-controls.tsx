@@ -10,7 +10,7 @@ import {
 import { ActionForm } from "@/components/admin/action-form"
 import { Badge, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { argentinaParts, money, todayArgentina } from "@/lib/admin/format"
-import { APPOINTMENT_STATUS, PAYMENT_METHOD, appointmentTone } from "@/lib/admin/labels"
+import { APPOINTMENT_STATUS, PAYMENT_METHOD_OPTIONS, appointmentTone } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
 
 export type QuickAppointment = {
@@ -184,7 +184,7 @@ export function QuickAppointmentControls({ appointment, index }: { appointment: 
               Medio de pago
             </label>
             <select id={`method-${id}`} name="method" defaultValue="efectivo" className={cn(fieldClass, "w-36")}>
-              {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+              {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -218,7 +218,7 @@ export function QuickAppointmentControls({ appointment, index }: { appointment: 
               Medio de pago del adicional
             </label>
             <select id={`tip-method-${id}`} name="method" defaultValue="efectivo" className={cn(fieldClass, "w-36")}>
-              {Object.entries(PAYMENT_METHOD).map(([value, label]) => (
+              {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
