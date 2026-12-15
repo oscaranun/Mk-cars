@@ -44,7 +44,7 @@ type Filters = {
 const SIN_SUB = "__sin"
 
 type PeriodReport =
-  | { ok: true; summary: PeriodSummary; previous: PeriodSummary }
+  | { ok: true; summary: PeriodSummary; previous: PeriodSummary | null }
   | { ok: false; message: string }
 
 async function loadPeriodReport(
@@ -57,10 +57,11 @@ async function loadPeriodReport(
     if (!settings) return { ok: false, message: "Falta la configuración del flujo de fondos para calcular saldos e inversiones." }
     const flow = buildRealFlow(settings.config, data, today)
     const opening = settings.config.actual.openingCash
+    const prev = previousPeriod(period)
     return {
       ok: true,
       summary: summarizePeriod(flow, data, period, opening),
-      previous: summarizePeriod(flow, data, previousPeriod(period), opening),
+      previous: prev ? summarizePeriod(flow, data, prev, opening) : null,
     }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "No se pudieron calcular los indicadores." }
@@ -237,7 +238,7 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
           <FinancePeriodSummary
             summary={report.summary}
             previous={report.previous}
-            previousLabel={previousPeriod(period).label}
+            previousLabel={previousPeriod(period)?.label ?? ""}
             receivable={receivable}
             receivableCount={receivables.length}
             payable={payable}
