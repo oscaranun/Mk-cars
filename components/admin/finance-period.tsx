@@ -1,28 +1,24 @@
 import Link from "next/link"
-import { ChevronLeft, ChevronRight, TrendingDown, TrendingUp } from "lucide-react"
+import { TrendingDown, TrendingUp } from "lucide-react"
 import { Stat, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { money } from "@/lib/admin/format"
-import {
-  OPERATIONS_START,
-  nextPeriod,
-  operatingPeriodOptions,
-  percentChange,
-  previousPeriod,
-  type Period,
-  type PeriodMode,
-  type PeriodSummary,
-} from "@/lib/cashflow/period"
+import { percentChange, type Period, type PeriodMode, type PeriodSummary } from "@/lib/cashflow/period"
 
 const MODES: { mode: PeriodMode; label: string }[] = [
-  { mode: "operativo", label: "Mes operativo" },
-  { mode: "calendario", label: "Mes calendario" },
+  { mode: "mes", label: "Mes en curso" },
+  { mode: "inicio", label: "Desde el inicio" },
   { mode: "personalizado", label: "Personalizado" },
 ]
 
+const DESCRIPTIONS: Record<PeriodMode, string> = {
+  mes: "Del 1° del mes a hoy",
+  inicio: "Desde el inicio de la actividad a hoy",
+  personalizado: "Rango elegido",
+}
+
 export function periodQuery(period: Period): Record<string, string> {
-  if (period.mode === "operativo") return { modo: "operativo", periodo: period.key }
-  if (period.mode === "calendario") return { modo: "calendario", mes: period.key }
-  return { modo: "personalizado", desde: period.from, hasta: period.to }
+  if (period.mode === "personalizado") return { modo: "personalizado", desde: period.from, hasta: period.to }
+  return { modo: period.mode }
 }
 
 function href(base: Record<string, string | undefined>, extra: Record<string, string>) {
@@ -57,23 +53,13 @@ export function FinancePeriodSelector({
   today: string
   keep: Record<string, string | undefined>
 }) {
-  const prev = previousPeriod(period)
-  const next = nextPeriod(period)
-  const nextAllowed = next && next.from <= today
-  const prevAllowed = prev.to >= "2026-01-01"
-  const options = operatingPeriodOptions(today)
-
   return (
     <div className="flex flex-col gap-3">
       <nav aria-label="Modalidad del período" className="grid grid-cols-3 gap-1 rounded-2xl border border-border bg-surface p-1">
         {MODES.map(({ mode, label }) => {
           const active = mode === period.mode
           const target: Record<string, string> =
-            mode === "operativo"
-              ? { modo: "operativo" }
-              : mode === "calendario"
-                ? { modo: "calendario", mes: period.to.slice(0, 7) }
-                : { modo: "personalizado", desde: period.from, hasta: period.to }
+            mode === "personalizado" ? { modo: "personalizado", desde: period.from, hasta: period.to } : { modo: mode }
           return (
             <Link
               key={mode}
@@ -109,77 +95,27 @@ export function FinancePeriodSelector({
             Aplicar
           </button>
         </form>
-      ) : (
-        <div className="flex items-center gap-2">
-          {prevAllowed ? (
-            <Link
-              href={href(keep, periodQuery(prev))}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border hover:bg-surface"
-            >
-              <ChevronLeft className="size-5" aria-hidden="true" />
-              <span className="sr-only">Período anterior</span>
-            </Link>
-          ) : (
-            <span className="size-11 shrink-0" />
-          )}
-          {period.mode === "operativo" ? (
-            <form method="get" className="flex min-w-0 flex-1 gap-2">
-              <input type="hidden" name="modo" value="operativo" />
-              {Object.entries(keep).map(([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />)}
-              <label htmlFor="periodo" className="sr-only">
-                Mes operativo
-              </label>
-              <select id="periodo" name="periodo" defaultValue={period.key} className={`${fieldClass} min-w-0`}>
-                {!options.some((p) => p.key === period.key) && <option value={period.key}>{period.label}</option>}
-                {options.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className={`${secondaryButtonClass} min-h-11`}>
-                Ver
-              </button>
-            </form>
-          ) : (
-            <form method="get" className="flex min-w-0 flex-1 gap-2">
-              <input type="hidden" name="modo" value="calendario" />
-              {Object.entries(keep).map(([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />)}
-              <label htmlFor="mes" className="sr-only">
-                Mes calendario
-              </label>
-              <input id="mes" name="mes" type="month" defaultValue={period.key} className={fieldClass} />
-              <button type="submit" className={`${secondaryButtonClass} min-h-11`}>
-                Ver
-              </button>
-            </form>
-          )}
-          {nextAllowed ? (
-            <Link
-              href={href(keep, periodQuery(next))}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border hover:bg-surface"
-            >
-              <ChevronRight className="size-5" aria-hidden="true" />
-              <span className="sr-only">Período siguiente</span>
-            </Link>
-          ) : (
-            <span className="size-11 shrink-0" />
-          )}
-        </div>
-      )}
+      ) : null}
 
-      <p className="text-xs text-muted-foreground">
-        {period.label}
-        {period.mode === "operativo" ? " · del día 5 al 4 del mes siguiente" : ""}
-        {period.to > today ? " · período en curso" : ""}
-        {" · "}
-        <Link
-          href={href(keep, { modo: "personalizado", desde: OPERATIONS_START, hasta: today })}
-          className="text-electric underline-offset-4 hover:underline"
-        >
-          Desde el inicio de operaciones
-        </Link>
-      </p>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-xs text-muted-foreground">{DESCRIPTIONS[period.mode]}</span>
+          <span className="text-sm font-medium">{period.label}</span>
+        </div>
+        <p className="flex shrink-0 flex-col items-end">
+          <span className="text-2xl font-semibold tabular-nums leading-none text-electric">
+            {period.days.toLocaleString("es-AR")}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {period.days === 1 ? "día transcurrido" : "días transcurridos"}
+          </span>
+        </p>
+      </div>
+      {period.to > today && (
+        <p className="text-xs text-muted-foreground">
+          El período termina después de hoy: los días se cuentan hasta hoy.
+        </p>
+      )}
     </div>
   )
 }

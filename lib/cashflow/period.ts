@@ -2,15 +2,16 @@ import { addMonth, argentinaDate, roundCash } from "./model"
 import type { Movement, RealFlow } from "./real"
 import type { Dataset } from "./types"
 
-/** MK Cars opened on 5 Nov 2026; operating months run from the 5th to the 4th of the next month. */
+/** Movements before this date count as initial investment (pre-opening setup). */
 export const OPERATIONS_START = "2026-11-05"
-export const OPERATING_DAY = 5
+/** First day of activity, used as the start of the "Desde el inicio" view. */
+export const ACTIVITY_START = "2026-11-04"
 
-export type PeriodMode = "operativo" | "calendario" | "personalizado"
-export type Period = { mode: PeriodMode; key: string; from: string; to: string; label: string }
+export type PeriodMode = "mes" | "inicio" | "personalizado"
+/** `days` counts the calendar days elapsed in the period, both ends included and capped at today. */
+export type Period = { mode: PeriodMode; key: string; from: string; to: string; label: string; days: number }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 const shortDate = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`
@@ -28,61 +29,53 @@ const shiftDays = (date: string, days: number) => {
 const dayCount = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
 
-export function operatingKeyFor(date: string) {
-  const month = date.slice(0, 7)
-  return Number(date.slice(8, 10)) >= OPERATING_DAY ? month : addMonth(month, -1)
+function makePeriod(mode: PeriodMode, from: string, to: string, today: string): Period {
+  const end = to < today ? to : today
+  return {
+    mode,
+    key: `${from}_${to}`,
+    from,
+    to,
+    label: `${shortDate(from)} – ${shortDate(to)}`,
+    days: from > end ? 0 : dayCount(from, end),
+  }
 }
 
-export function operatingPeriod(key: string): Period {
-  const pad = String(OPERATING_DAY).padStart(2, "0")
-  const from = `${key}-${pad}`
-  const to = shiftDays(`${addMonth(key, 1)}-${pad}`, -1)
-  return { mode: "operativo", key, from, to, label: `${shortDate(from)} – ${shortDate(to)}` }
+export function currentMonthPeriod(today: string): Period {
+  return makePeriod("mes", `${today.slice(0, 7)}-01`, today, today)
 }
 
-export function calendarPeriod(key: string): Period {
-  const [y, m] = key.split("-").map(Number)
-  const name = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
-  return { mode: "calendario", key, from: `${key}-01`, to: lastDay(key), label: name.charAt(0).toUpperCase() + name.slice(1) }
+export function sinceStartPeriod(today: string): Period {
+  return makePeriod("inicio", ACTIVITY_START, today < ACTIVITY_START ? ACTIVITY_START : today, today)
 }
 
-export function resolvePeriod(
-  params: { modo?: string; periodo?: string; mes?: string; desde?: string; hasta?: string },
-  today: string,
-): Period {
+export function resolvePeriod(params: { modo?: string; desde?: string; hasta?: string }, today: string): Period {
   if (params.modo === "personalizado") {
-    let from = validDate(params.desde) ? params.desde : OPERATIONS_START
+    let from = validDate(params.desde) ? params.desde : ACTIVITY_START
     let to = validDate(params.hasta) ? params.hasta : today
     if (from > to) [from, to] = [to, from]
-    return { mode: "personalizado", key: `${from}_${to}`, from, to, label: `${shortDate(from)} – ${shortDate(to)}` }
+    return makePeriod("personalizado", from, to, today)
   }
-  if (params.modo === "calendario")
-    return calendarPeriod(params.mes && MONTH_RE.test(params.mes) ? params.mes : today.slice(0, 7))
-  return operatingPeriod(params.periodo && MONTH_RE.test(params.periodo) ? params.periodo : operatingKeyFor(today))
+  if (params.modo === "inicio") return sinceStartPeriod(today)
+  return currentMonthPeriod(today)
 }
 
-/** The immediately preceding period of the same kind and length. */
-export function previousPeriod(period: Period): Period {
-  if (period.mode === "operativo") return operatingPeriod(addMonth(period.key, -1))
-  if (period.mode === "calendario") return calendarPeriod(addMonth(period.key, -1))
+/**
+ * The comparable preceding period: same days of the previous month for "mes", the same length right before
+ * for "personalizado". "Desde el inicio" has nothing before it to compare against.
+ */
+export function previousPeriod(period: Period): Period | null {
+  if (period.mode === "inicio") return null
+  if (period.mode === "mes") {
+    const month = addMonth(period.from.slice(0, 7), -1)
+    const end = lastDay(month)
+    const sameDay = `${month}-${period.to.slice(8, 10)}`
+    const to = sameDay < end ? sameDay : end
+    return makePeriod("mes", `${month}-01`, to, to)
+  }
   const to = shiftDays(period.from, -1)
   const from = shiftDays(to, -(dayCount(period.from, period.to) - 1))
-  return { mode: "personalizado", key: `${from}_${to}`, from, to, label: `${shortDate(from)} – ${shortDate(to)}` }
-}
-
-export function nextPeriod(period: Period): Period | null {
-  if (period.mode === "operativo") return operatingPeriod(addMonth(period.key, 1))
-  if (period.mode === "calendario") return calendarPeriod(addMonth(period.key, 1))
-  return null
-}
-
-/** Operating months from opening until the one containing today, newest first. */
-export function operatingPeriodOptions(today: string) {
-  const options: Period[] = []
-  const last = operatingKeyFor(today)
-  for (let key = operatingKeyFor(OPERATIONS_START); key <= last && options.length < 120; key = addMonth(key, 1))
-    options.push(operatingPeriod(key))
-  return options.reverse()
+  return makePeriod("personalizado", from, to, to)
 }
 
 export type PeriodSummary = {
