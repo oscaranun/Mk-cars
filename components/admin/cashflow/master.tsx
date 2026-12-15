@@ -315,6 +315,7 @@ export function CashflowMaster({ config, setConfig, data, disabled, today, money
                       startMonth: currentMonth,
                       endMonth: null,
                       note: "",
+                      replaces: null,
                     },
                   ],
                 })

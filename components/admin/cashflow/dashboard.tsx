@@ -6,6 +6,8 @@ import { saveCashflow, type SaveState } from "@/app/admin/(panel)/flujo-de-fondo
 import { buildCashflow } from "@/lib/cashflow/model"
 import { buildRealFlow } from "@/lib/cashflow/real"
 import type { Config, Dataset } from "@/lib/cashflow/types"
+import type { Period } from "@/lib/cashflow/period"
+import type { PeriodOptions } from "@/components/admin/finance-period"
 import { primaryButtonClass, secondaryButtonClass } from "@/components/admin/ui"
 import { RealFlowTab } from "./real-flow"
 import { SupuestosTab } from "./supuestos"
@@ -30,7 +32,17 @@ export function CashflowDashboard({
   today,
   observations,
   updatedAt,
+  period,
+  periodOptions,
+  start,
+  payable,
+  payableCount,
 }: {
+  period: Period
+  periodOptions: PeriodOptions
+  start: string
+  payable: number
+  payableCount: number
   initialConfig: Config
   defaults: Config
   version: number
@@ -132,8 +144,12 @@ export function CashflowDashboard({
         {tab === "real" && result.flow && result.report && (
           <RealFlowTab
             flow={result.flow}
-            washes={result.report.totals.washes}
-            ticket={result.report.totals.ticket}
+            data={data}
+            period={period}
+            options={periodOptions}
+            start={start}
+            payable={payable}
+            payableCount={payableCount}
             config={config}
             setConfig={setConfig}
             canEdit={canEdit && !pending}

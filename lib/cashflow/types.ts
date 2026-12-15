@@ -4,10 +4,25 @@ export type Bucket =
   | "fees"
   | "fixed"
   | "operating"
+  | "extraordinary"
   | "investment"
   | "withdrawal"
   | "capital"
   | "other_income"
+/**
+ * Financial class of an expense movement. A manual class only changes where the movement is reported;
+ * amount, date and payment method always stay as recorded.
+ */
+export type FinanceClass =
+  | "fixed"
+  | "variable"
+  | "staff"
+  | "extraordinary"
+  | "initial_investment"
+  | "additional_investment"
+  | "partner_withdrawal"
+/** Monthly provisions added only to projected months; they never create historical expenses. */
+export type Provision = { maintenance: number; repairs: number; depreciation: number; replacement: number }
 export type Rule = { direction: "expense" | "income"; value: string; bucket: Bucket }
 export type CostLine = { id: string; label: string; amount: number | null }
 export type Investment = CostLine & {
@@ -66,6 +81,8 @@ export type RecurringLine = {
   startMonth: string
   endMonth: string | null
   note: string
+  /** Key of the real line whose historical average this recurring amount replaces, to avoid counting it twice. */
+  replaces: string | null
 }
 export type Adjustment = { id: string; month: string; label: string; bucket: Bucket; amount: number; note: string }
 export type ActualSetup = {
@@ -77,6 +94,9 @@ export type ActualSetup = {
   recurring: RecurringLine[]
   adjustments: Adjustment[]
   excluded: string[]
+  /** Manual financial class per ledger movement id. */
+  classes: Record<string, FinanceClass>
+  provision: Provision
   horizon: number
   autoProject: boolean
 }

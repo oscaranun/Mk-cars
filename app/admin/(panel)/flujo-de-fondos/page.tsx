@@ -5,16 +5,23 @@ import { requireAdmin } from "@/lib/admin/auth"
 import { canAccess } from "@/lib/admin/permissions"
 import { todayArgentina } from "@/lib/admin/format"
 import { loadCashflowConfig, loadCashflowData } from "@/lib/cashflow/server"
+import { DEFAULT_START, periodOptions, resolvePeriod, type PeriodParams } from "@/lib/cashflow/period"
+import { resolveOperationsStart } from "@/lib/cashflow/classify"
 
 export const metadata: Metadata = { title: "Flujo de fondos" }
-export default async function CashflowPage() {
+export default async function CashflowPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
   const { supabase, profile, isAdmin } = await requireAdmin()
   if (!isAdmin || !canAccess(profile, "flujo-de-fondos"))
     return <p role="alert">No tenés permiso para ver el flujo de fondos.</p>
+  const params = await searchParams
   const today = todayArgentina()
-  let settings, data
+  let settings, data, scheduled
   try {
-    ;[settings, data] = await Promise.all([loadCashflowConfig(supabase), loadCashflowData(supabase, today)])
+    ;[settings, data, scheduled] = await Promise.all([
+      loadCashflowConfig(supabase),
+      loadCashflowData(supabase, today),
+      supabase.from("expenses").select("id, amount").is("voided_at", null).eq("is_demo", false).gt("spent_on", today).limit(1000),
+    ])
   } catch (error) {
     return (
       <>
@@ -36,6 +43,9 @@ export default async function CashflowPage() {
         </p>
       </>
     )
+  const start = resolveOperationsStart(settings.config, data) ?? DEFAULT_START
+  const period = resolvePeriod(params, today, start, "inicio")
+  const payable = (scheduled.data ?? []).reduce((s, e) => s + Number(e.amount), 0)
   const testEnvironment = process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("lzkbhqknnsurxrjzzxvk.supabase.co")
   return (
     <>
@@ -63,6 +73,11 @@ export default async function CashflowPage() {
         data={data}
         today={today}
         observations={settings.observations}
+        period={period}
+        periodOptions={periodOptions(start, today)}
+        start={start}
+        payable={payable}
+        payableCount={scheduled.data?.length ?? 0}
       />
     </>
   )
