@@ -116,6 +116,8 @@ function validateActual(
     text(row.note, "la nota", 2000)
     if (row.replaces === undefined) row.replaces = null
     if (row.replaces !== null) text(row.replaces, "el concepto que reemplaza", 300)
+    if (row.additional === undefined) row.additional = false
+    if (typeof row.additional !== "boolean") throw Error(`Revisá si “${row.label}” es adicional.`)
   }
   for (const row of list(a.adjustments, "los ajustes", 500) as Adjustment[]) {
     identity(row, "los ajustes")

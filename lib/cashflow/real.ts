@@ -342,6 +342,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     if (
       OPERATING_EXPENSE.has(section) &&
       !r.replaces &&
+      !r.additional &&
       operating.some((m) => m.section === section && lineKey(m.section, m.concept) !== line.key)
     )
       warnings.push(

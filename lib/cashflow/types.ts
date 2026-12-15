@@ -83,6 +83,8 @@ export type RecurringLine = {
   note: string
   /** Key of the real line whose historical average this recurring amount replaces, to avoid counting it twice. */
   replaces: string | null
+  /** Confirmed by the owner as a cost that is not loaded in Finanzas, so it is added without a duplication warning. */
+  additional?: boolean
 }
 export type Adjustment = { id: string; month: string; label: string; bucket: Bucket; amount: number; note: string }
 export type ActualSetup = {
