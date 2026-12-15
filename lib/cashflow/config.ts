@@ -1,4 +1,13 @@
-import type { ActualSetup, Adjustment, Bucket, Config, RealInvestment, RecurringLine } from "./types"
+import type {
+  ActualSetup,
+  Adjustment,
+  Bucket,
+  Config,
+  FinanceClass,
+  Provision,
+  RealInvestment,
+  RecurringLine,
+} from "./types"
 
 export const BUCKET_LABELS: Record<Bucket, string> = {
   materials: "Productos y consumibles",
@@ -6,6 +15,7 @@ export const BUCKET_LABELS: Record<Bucket, string> = {
   fees: "Comisiones de cobro",
   fixed: "Gastos fijos",
   operating: "Otros gastos operativos",
+  extraordinary: "Gastos extraordinarios no recurrentes",
   investment: "Inversión / activos",
   withdrawal: "Retiros de socios",
   capital: "Aportes / financiación",
@@ -19,7 +29,26 @@ export const normalizeConcept = (value: string) =>
     .toLowerCase()
     .replace(/\s+/g, " ")
 
-export const EXPENSE_BUCKETS: Bucket[] = ["worker", "materials", "fees", "fixed", "operating", "investment", "withdrawal"]
+export const EXPENSE_BUCKETS: Bucket[] = [
+  "worker",
+  "materials",
+  "fees",
+  "fixed",
+  "operating",
+  "extraordinary",
+  "investment",
+  "withdrawal",
+]
+export const FINANCE_CLASS_LABELS: Record<FinanceClass, string> = {
+  fixed: "Gasto operativo fijo recurrente",
+  variable: "Gasto operativo variable",
+  staff: "Comisiones y remuneraciones del personal",
+  extraordinary: "Gasto extraordinario no recurrente",
+  initial_investment: "Inversión inicial",
+  additional_investment: "Inversión adicional en activos y equipamiento",
+  partner_withdrawal: "Retiro de socios",
+}
+export const emptyProvision = (): Provision => ({ maintenance: 0, repairs: 0, depreciation: 0, replacement: 0 })
 export const INCOME_BUCKETS: Bucket[] = ["other_income", "capital"]
 export const DEFAULT_EMPLOYEES: Config["employees"] = [
   { id: "employee-1", name: "Empleado 1 · Rodrigo Aguilera", percent: 15, minimum: 800_000, minimumUntil: "2027-01" },
@@ -33,6 +62,8 @@ export const defaultActual = (): ActualSetup => ({
   recurring: [],
   adjustments: [],
   excluded: [],
+  classes: {},
+  provision: emptyProvision(),
   horizon: 6,
   autoProject: true,
 })
@@ -83,6 +114,10 @@ function validateActual(
     if (row.endMonth !== null && (typeof row.endMonth !== "string" || !MONTH.test(row.endMonth) || row.endMonth < row.startMonth))
       throw Error(`Revisá el mes final de “${row.label}”.`)
     text(row.note, "la nota", 2000)
+    if (row.replaces === undefined) row.replaces = null
+    if (row.replaces !== null) text(row.replaces, "el concepto que reemplaza", 300)
+    if (row.additional === undefined) row.additional = false
+    if (typeof row.additional !== "boolean") throw Error(`Revisá si “${row.label}” es adicional.`)
   }
   for (const row of list(a.adjustments, "los ajustes", 500) as Adjustment[]) {
     identity(row, "los ajustes")
@@ -94,6 +129,18 @@ function validateActual(
   const excluded = list(a.excluded, "los movimientos excluidos", 5000)
   if (excluded.some((id) => typeof id !== "string" || id.length > 80) || new Set(excluded).size !== excluded.length)
     throw Error("Revisá los movimientos excluidos.")
+  if (a.classes === undefined) a.classes = {}
+  if (!a.classes || typeof a.classes !== "object" || Array.isArray(a.classes)) throw Error("Revisá la clasificación.")
+  const classEntries = Object.entries(a.classes)
+  if (
+    classEntries.length > 5000 ||
+    classEntries.some(([id, value]) => id.length > 80 || !(value in FINANCE_CLASS_LABELS))
+  )
+    throw Error("Revisá la clasificación de los movimientos.")
+  if (a.provision === undefined) a.provision = emptyProvision()
+  if (!a.provision || typeof a.provision !== "object") throw Error("Revisá la previsión.")
+  for (const key of ["maintenance", "repairs", "depreciation", "replacement"] as const)
+    number(a.provision[key], "la previsión mensual", 0, 1e10)
 }
 
 /** Validate on both save and load; a malformed configuration must never produce a financial total. */
@@ -204,7 +251,7 @@ export function validateConfig(input: unknown): Config {
     const allowed =
       rule.direction === "income"
         ? ["capital", "other_income"]
-        : ["materials", "worker", "fees", "fixed", "operating", "investment", "withdrawal"]
+        : ["materials", "worker", "fees", "fixed", "operating", "extraordinary", "investment", "withdrawal"]
     if (!allowed.includes(rule.bucket)) throw Error("La clasificación no corresponde al tipo de movimiento.")
     const key = `${rule.direction}:${normalizeConcept(rule.value)}`
     if (ruleKeys.has(key)) throw Error("Hay conceptos repetidos en la clasificación.")

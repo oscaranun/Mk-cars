@@ -1,18 +1,21 @@
 import { addMonth, argentinaDate, expenseBucket, laborCost, roundCash } from "./model"
 import { normalizeConcept, validateConfig } from "./config"
-import type { Bucket, Config, Dataset } from "./types"
+import { defaultExpenseClass, resolveOperationsStart, sectionForClass } from "./classify"
+import type { Bucket, Config, Dataset, FinanceClass } from "./types"
 
-export type SectionKey = "sales" | Bucket
+export type SectionKey = "sales" | Bucket | "provision"
 export const SECTION_LABELS: Record<SectionKey, string> = {
   sales: "Ventas de servicios",
   other_income: "Otros ingresos",
-  capital: "Aportes de socios / financiación",
-  worker: "Personal · honorarios y comisiones",
+  capital: "Aportes de socios",
+  worker: "Comisiones y remuneraciones del personal",
   materials: "Productos e insumos",
   fees: "Comisiones de cobro",
-  fixed: "Gastos fijos",
-  operating: "Otros gastos operativos",
-  investment: "Inversiones",
+  fixed: "Gastos operativos fijos recurrentes",
+  operating: "Otros gastos operativos variables",
+  extraordinary: "Gastos extraordinarios no recurrentes",
+  provision: "Previsión mantenimiento, reparaciones y reposición",
+  investment: "Inversiones (inicial y adicionales)",
   withdrawal: "Retiros de socios",
 }
 export const INCOME_SECTIONS: SectionKey[] = ["sales", "other_income", "capital"]
@@ -22,11 +25,13 @@ export const EXPENSE_SECTIONS: SectionKey[] = [
   "fees",
   "fixed",
   "operating",
+  "extraordinary",
+  "provision",
   "investment",
   "withdrawal",
 ]
-const OPERATING_INCOME = new Set<SectionKey>(["sales", "other_income"])
-const OPERATING_EXPENSE = new Set<SectionKey>(["worker", "materials", "fees", "fixed", "operating"])
+export const OPERATING_INCOME = new Set<SectionKey>(["sales", "other_income"])
+export const OPERATING_EXPENSE = new Set<SectionKey>(["worker", "materials", "fees", "fixed", "operating"])
 
 export type MonthInfo = { month: string; source: "real" | "partial" | "forecast" }
 type Values = Record<string, number>
@@ -50,7 +55,7 @@ export type Movement = {
   id: string
   date: string
   month: string
-  origin: "cobro" | "propina" | "gasto" | "ingreso" | "inversion" | "ajuste"
+  origin: "cobro" | "propina" | "gasto" | "ingreso" | "inversion" | "aporte" | "ajuste"
   section: SectionKey
   direction: "income" | "expense"
   concept: string
@@ -61,18 +66,28 @@ export type Movement = {
   method: string
   excluded: boolean
   ledger: boolean
+  /** Financial class of expense movements; null for income. */
+  financeClass: FinanceClass | null
+  /** Class implied by the Finanzas category, used to show whether the user changed it. */
+  defaultClass: FinanceClass | null
 }
 export type MonthTotals = {
   income: number
   expense: number
   operatingIncome: number
   operatingExpense: number
+  /** Resultado operativo recurrente: excludes extraordinary expenses, investments and partner movements. */
   operatingNet: number
+  extraordinary: number
+  provision: number
+  /** Resultado después de extraordinarios (and provisions in projected months) = flujo operativo. */
+  afterExtraordinary: number
   capital: number
   investment: number
   withdrawals: number
   net: number
   cumulative: number
+  /** Accumulated result after extraordinary expenses, the basis of the theoretical payback. */
   recovered: number
 }
 export type LaborMonth = { month: string; estimated: boolean; sales: number } & ReturnType<typeof laborCost>
@@ -82,16 +97,23 @@ export type RealFlow = {
   sections: FlowSection[]
   totals: Record<string, MonthTotals>
   movements: Movement[]
+  /** Capital total invertido (inicial + adicionales) up to today. */
   investmentTotal: number
+  initialInvestment: number
+  additionalInvestment: number
   recovered: number
-  period: MonthTotals
   firstDate: string | null
   daysElapsed: number
+  /** Recurring averages since the start of activity, excluding extraordinary expenses. */
   daily: { income: number; expense: number; operatingNet: number }
   monthly: { income: number; expense: number; operatingNet: number }
+  provisionMonthly: number
+  pendingCapital: number
   paybackMonths: number | null
   paybackMonth: string | null
+  paybackDate: string | null
   breakEvenMonth: string | null
+  warnings: string[]
   today: string
 }
 
@@ -102,7 +124,14 @@ const daysInMonth = (month: string) => {
 }
 const dayDistance = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
-const AVERAGE_MONTH_DAYS = 30.44
+export const AVERAGE_MONTH_DAYS = 30.44
+export const lineKey = (section: SectionKey, concept: string) => `${section}|${normalizeConcept(concept)}`
+const PROVISION_LABELS = {
+  maintenance: "Mantenimiento preventivo",
+  repairs: "Reparaciones",
+  depreciation: "Amortización del vehículo y equipamiento",
+  replacement: "Fondo de reposición",
+} as const
 
 function amount(value: number | string) {
   const n = Number(value)
@@ -110,12 +139,19 @@ function amount(value: number | string) {
   return roundCash(n)
 }
 
-/** Real ledger first; recurring and averaged lines only fill months after today. */
+export function addDays(date: string, days: number) {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + Math.round(days))
+  return d.toISOString().slice(0, 10)
+}
+
+/** Real ledger first; recurring, averaged and provision lines only fill months after today. */
 export function buildRealFlow(input: Config, data: Dataset, today: string): RealFlow {
   const config = validateConfig(input)
   const setup = config.actual
   const currentMonth = today.slice(0, 7)
   const excluded = new Set(setup.excluded)
+  const start = resolveOperationsStart(config, data)
   const movements: Movement[] = []
   const demo = new Set(data.demoClientIds)
   const demoAppointments = new Set(
@@ -128,13 +164,22 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       )
       .map((s) => s.id),
   )
-  const push = (row: Omit<Movement, "month" | "excluded" | "direction">) => {
+  const push = (
+    row: Omit<Movement, "month" | "excluded" | "direction" | "financeClass" | "defaultClass"> & {
+      financeClass?: FinanceClass | null
+      defaultClass?: FinanceClass | null
+      excludeKey?: string
+    },
+  ) => {
     if (row.ledger && row.date > today) return
+    const { excludeKey, ...rest } = row
     movements.push({
-      ...row,
+      ...rest,
+      financeClass: row.financeClass ?? null,
+      defaultClass: row.defaultClass ?? row.financeClass ?? null,
       month: row.date.slice(0, 7),
       direction: directionOf(row.section),
-      excluded: excluded.has(row.id),
+      excluded: excluded.has(excludeKey ?? row.id),
     })
   }
   for (const p of data.payments) {
@@ -150,7 +195,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       date: argentinaDate(p.paid_at),
       origin: tip ? "propina" : "cobro",
       section: "sales",
-      concept: tip ? "Propinas" : "Cobros de servicios",
+      concept: tip ? "Adicionales (propinas)" : "Cobros de servicios",
       subconcept: p.method ? p.method.charAt(0).toUpperCase() + p.method.slice(1) : "",
       detail: "",
       amount: amount(p.amount),
@@ -178,21 +223,29 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
   }
   for (const e of data.expenses) {
     if (e.voided_at || e.is_demo) continue
-    const bucket = expenseBucket(e, config)
+    const raw = expenseBucket(e, config)
+    const bucket: Bucket = raw === "capital" || raw === "other_income" ? "operating" : raw
+    const date = argentinaDate(e.spent_on)
+    const fallback = defaultExpenseClass(bucket, e.category, date, start)
+    const financeClass = setup.classes[e.id] ?? fallback
     push({
       id: e.id,
-      date: argentinaDate(e.spent_on),
+      date,
       origin: "gasto",
-      section: bucket === "capital" || bucket === "other_income" ? "operating" : bucket,
+      section: sectionForClass(financeClass, bucket),
       concept: e.description?.trim() || e.category,
       subconcept: e.subconcept ?? "",
       detail: e.notes ?? "",
       amount: amount(e.amount),
       method: e.method ?? "",
       ledger: true,
+      financeClass,
+      defaultClass: fallback,
     })
   }
-  for (const inv of setup.investments)
+  for (const inv of setup.investments) {
+    const value = roundCash(inv.amount)
+    const financeClass: FinanceClass = start && inv.date >= start ? "additional_investment" : "initial_investment"
     push({
       id: inv.id,
       date: inv.date,
@@ -201,14 +254,34 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       concept: inv.label,
       subconcept: inv.paidBy ? `Aportó ${inv.paidBy}` : "",
       detail: inv.note,
-      amount: roundCash(inv.amount),
+      amount: value,
       method: "",
       ledger: false,
+      financeClass,
     })
-  for (const adj of setup.adjustments)
+    // Master investments were paid by the partners outside the business account, so each one is also a
+    // contribution in kind. Without it the flow subtracts money that never left the account.
+    if (value > 0)
+      push({
+        id: `${inv.id}:aporte`,
+        excludeKey: inv.id,
+        date: inv.date,
+        origin: "aporte",
+        section: "capital",
+        concept: "Aporte de socios en especie",
+        subconcept: inv.paidBy || "Sin especificar",
+        detail: inv.label,
+        amount: value,
+        method: "",
+        ledger: false,
+      })
+  }
+  for (const adj of setup.adjustments) {
+    const date = `${adj.month}-01`
+    const isExpense = directionOf(adj.bucket) === "expense"
     push({
       id: adj.id,
-      date: `${adj.month}-01`,
+      date,
       origin: "ajuste",
       section: adj.bucket,
       concept: adj.label,
@@ -217,12 +290,12 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       amount: roundCash(adj.amount),
       method: "",
       ledger: false,
+      financeClass: isExpense ? defaultExpenseClass(adj.bucket, "", date, start) : null,
     })
+  }
   movements.sort((a, b) => (a.date === b.date ? a.concept.localeCompare(b.concept) : a.date < b.date ? -1 : 1))
 
   const active = movements.filter((m) => !m.excluded)
-  const ledgerDates = active.filter((m) => m.ledger).map((m) => m.date)
-  const firstLedger = ledgerDates.length ? ledgerDates.reduce((a, b) => (a < b ? a : b)) : null
   const earliestMonth = active.length ? active.reduce((a, m) => (m.month < a ? m.month : a), active[0].month) : null
   let first = setup.startMonth ?? earliestMonth ?? currentMonth
   if (earliestMonth && earliestMonth < first) first = earliestMonth
@@ -234,7 +307,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
 
   const lines = new Map<string, FlowLine & { section: SectionKey; childMap: Map<string, FlowLine["children"][number]> }>()
   const lineFor = (section: SectionKey, concept: string) => {
-    const key = `${section}|${normalizeConcept(concept)}`
+    const key = lineKey(section, concept)
     let line = lines.get(key)
     if (!line) {
       line = { key, label: concept, section, values: {}, projected: {}, total: 0, children: [], childMap: new Map() }
@@ -255,15 +328,26 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     child.values[m.month] = roundCash((child.values[m.month] ?? 0) + m.amount)
   }
 
-  const startDate =
-    setup.startDate ??
-    (setup.startMonth && firstLedger && `${setup.startMonth}-01` < firstLedger ? `${setup.startMonth}-01` : firstLedger)
-  const daysElapsed = startDate && startDate <= today ? dayDistance(startDate, today) + 1 : 0
+  const daysElapsed = start && start <= today ? dayDistance(start, today) + 1 : 0
+  const operating = active.filter(
+    (m) => m.ledger && (!start || m.date >= start) && (OPERATING_INCOME.has(m.section) || OPERATING_EXPENSE.has(m.section)),
+  )
   const futureMonths = months.filter((m) => m.source === "forecast").map((m) => m.month)
+  const warnings: string[] = []
+  const replaced = new Set(setup.recurring.map((r) => r.replaces).filter((k): k is string => Boolean(k)))
   const recurringKeys = new Map<string, Set<string>>()
   for (const r of setup.recurring) {
     const section: SectionKey = r.bucket
     const line = lineFor(section, r.label)
+    if (
+      OPERATING_EXPENSE.has(section) &&
+      !r.replaces &&
+      !r.additional &&
+      operating.some((m) => m.section === section && lineKey(m.section, m.concept) !== line.key)
+    )
+      warnings.push(
+        `El recurrente “${r.label || "sin concepto"}” se suma al promedio real de “${SECTION_LABELS[section]}”. Si ese gasto ya está cargado en Finanzas, indicá qué concepto reemplaza para no duplicarlo.`,
+      )
     for (const month of futureMonths) {
       if (month < r.startMonth || (r.endMonth && month > r.endMonth)) continue
       line.values[month] = roundCash((line.values[month] ?? 0) + r.amount)
@@ -272,11 +356,14 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
       recurringKeys.get(line.key)!.add(month)
     }
   }
+  // Averages only use recurring operating movements since the start, so extraordinary repairs and
+  // pre-opening purchases never leak into projected months.
   if (setup.autoProject && daysElapsed > 0)
     for (const line of lines.values()) {
       if (!OPERATING_INCOME.has(line.section) && !OPERATING_EXPENSE.has(line.section)) continue
-      const realTotal = active
-        .filter((m) => m.ledger && m.month <= currentMonth && lineFor(m.section, m.concept) === line)
+      if (replaced.has(line.key)) continue
+      const realTotal = operating
+        .filter((m) => m.month <= currentMonth && lineKey(m.section, m.concept) === line.key)
         .reduce((s, m) => s + m.amount, 0)
       if (!realTotal) continue
       const rate = realTotal / daysElapsed
@@ -286,6 +373,16 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
         line.projected[month] = true
       }
     }
+  const provisionMonthly = roundCash(Object.values(setup.provision).reduce((s, v) => s + v, 0))
+  for (const [key, label] of Object.entries(PROVISION_LABELS) as [keyof typeof PROVISION_LABELS, string][]) {
+    const value = setup.provision[key]
+    if (!value) continue
+    const line = lineFor("provision", label)
+    for (const month of futureMonths) {
+      line.values[month] = roundCash(value)
+      line.projected[month] = true
+    }
+  }
 
   // Labor is a percentage of sales plus the guaranteed-minimum top-up, so it replaces the averaged labor projection.
   const salesFor = (month: string) =>
@@ -315,7 +412,7 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
             delete line.values[month]
             delete line.projected[month]
           }
-    const ledgerSales = active.filter((m) => m.ledger && m.section === "sales").reduce((s, m) => s + m.amount, 0)
+    const ledgerSales = operating.filter((m) => m.section === "sales").reduce((s, m) => s + m.amount, 0)
     const remainingDays = daysInMonth(currentMonth) - Number(today.slice(8, 10))
     const currentSales = roundCash(
       salesFor(currentMonth) + (daysElapsed ? (ledgerSales / daysElapsed) * remainingDays : 0),
@@ -373,54 +470,55 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     recovered = 0,
     breakEvenMonth: string | null = null,
     wasNegative = false
-  const period = emptyTotals()
-  for (const { month, source } of months) {
+  for (const { month } of months) {
     const t = emptyTotals()
     t.income = sum(INCOME_SECTIONS, month)
     t.expense = sum(EXPENSE_SECTIONS, month)
     t.operatingIncome = sum(OPERATING_INCOME, month)
     t.operatingExpense = sum(OPERATING_EXPENSE, month)
     t.operatingNet = roundCash(t.operatingIncome - t.operatingExpense)
+    t.extraordinary = bySection.extraordinary.values[month] ?? 0
+    t.provision = bySection.provision.values[month] ?? 0
+    t.afterExtraordinary = roundCash(t.operatingNet - t.extraordinary - t.provision)
     t.capital = bySection.capital.values[month] ?? 0
     t.investment = bySection.investment.values[month] ?? 0
     t.withdrawals = bySection.withdrawal.values[month] ?? 0
     t.net = roundCash(t.income - t.expense)
     cumulative = roundCash(cumulative + t.net)
-    recovered = roundCash(recovered + t.operatingNet)
+    recovered = roundCash(recovered + t.afterExtraordinary)
     t.cumulative = cumulative
     t.recovered = recovered
     if (cumulative < 0) wasNegative = true
     else if (wasNegative && !breakEvenMonth) breakEvenMonth = month
     totals[month] = t
-    if (source !== "forecast")
-      for (const key of Object.keys(period) as (keyof MonthTotals)[])
-        if (key !== "cumulative" && key !== "recovered") period[key] = roundCash(period[key] + t[key])
   }
-  period.cumulative = totals[currentMonth]?.cumulative ?? setup.openingCash
-  period.recovered = period.operatingNet
-  const investmentTotal = roundCash(
-    active.filter((m) => m.section === "investment").reduce((s, m) => s + m.amount, 0),
+  const toDate = active.filter((m) => m.date <= today)
+  const sumClass = (test: (m: Movement) => boolean) =>
+    roundCash(toDate.filter(test).reduce((s, m) => s + m.amount, 0))
+  const initialInvestment = sumClass((m) => m.section === "investment" && m.financeClass === "initial_investment")
+  const additionalInvestment = sumClass((m) => m.section === "investment" && m.financeClass !== "initial_investment")
+  const investmentTotal = roundCash(initialInvestment + additionalInvestment)
+  const recurringToDate = roundCash(
+    operating.filter((m) => m.date <= today).reduce((s, m) => s + (m.direction === "income" ? m.amount : -m.amount), 0),
   )
+  const extraordinaryToDate = sumClass((m) => m.section === "extraordinary")
+  const recoveredToDate = roundCash(recurringToDate - extraordinaryToDate)
+  const income = operating.filter((m) => m.direction === "income").reduce((s, m) => s + m.amount, 0)
   const perDay = (v: number) => (daysElapsed ? v / daysElapsed : 0)
   const daily = {
-    income: roundCash(perDay(period.operatingIncome)),
-    expense: roundCash(perDay(period.operatingExpense)),
-    operatingNet: roundCash(perDay(period.operatingNet)),
+    income: roundCash(perDay(income)),
+    expense: roundCash(perDay(income - recurringToDate)),
+    operatingNet: roundCash(perDay(recurringToDate)),
   }
   const monthly = {
     income: roundCash(daily.income * AVERAGE_MONTH_DAYS),
     expense: roundCash(daily.expense * AVERAGE_MONTH_DAYS),
     operatingNet: roundCash(daily.operatingNet * AVERAGE_MONTH_DAYS),
   }
-  const remaining = investmentTotal - period.operatingNet
-  const paybackMonths =
-    investmentTotal <= 0 ? null : remaining <= 0 ? 0 : monthly.operatingNet > 0 ? remaining / monthly.operatingNet : null
-  let paybackMonth: string | null = null
-  if (paybackMonths !== null) {
-    const date = new Date(`${today}T12:00:00Z`)
-    date.setUTCDate(date.getUTCDate() + Math.round(paybackMonths * AVERAGE_MONTH_DAYS))
-    paybackMonth = date.toISOString().slice(0, 7)
-  }
+  const pendingCapital = roundCash(Math.max(0, investmentTotal - recoveredToDate))
+  const rate = monthly.operatingNet - provisionMonthly
+  const paybackMonths = investmentTotal <= 0 ? null : pendingCapital <= 0 ? 0 : rate > 0 ? pendingCapital / rate : null
+  const paybackDate = paybackMonths === null ? null : addDays(today, paybackMonths * AVERAGE_MONTH_DAYS)
   return {
     labor,
     months,
@@ -428,15 +526,20 @@ export function buildRealFlow(input: Config, data: Dataset, today: string): Real
     totals,
     movements,
     investmentTotal,
-    recovered: period.operatingNet,
-    period,
-    firstDate: startDate,
+    initialInvestment,
+    additionalInvestment,
+    recovered: recoveredToDate,
+    firstDate: start,
     daysElapsed,
     daily,
     monthly,
+    provisionMonthly,
+    pendingCapital,
     paybackMonths,
-    paybackMonth,
+    paybackMonth: paybackDate?.slice(0, 7) ?? null,
+    paybackDate,
     breakEvenMonth,
+    warnings,
     today,
   }
 }
@@ -448,6 +551,9 @@ function emptyTotals(): MonthTotals {
     operatingIncome: 0,
     operatingExpense: 0,
     operatingNet: 0,
+    extraordinary: 0,
+    provision: 0,
+    afterExtraordinary: 0,
     capital: 0,
     investment: 0,
     withdrawals: 0,

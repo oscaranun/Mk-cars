@@ -281,6 +281,14 @@ export function CashflowMaster({ config, setConfig, data, disabled, today, money
               <Numeric label="Importe mensual" value={row.amount} onChange={(amount) => patchRow("recurring", index, { amount })} />
               <MonthField label="Desde" value={row.startMonth} onChange={(v) => patchRow("recurring", index, { startMonth: v ?? currentMonth })} />
               <MonthField label="Hasta (opcional)" value={row.endMonth} optional onChange={(endMonth) => patchRow("recurring", index, { endMonth })} />
+              <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 lg:col-span-5">
+                <input
+                  type="checkbox"
+                  checked={row.additional === true}
+                  onChange={(e) => patchRow("recurring", index, { additional: e.target.checked })}
+                />
+                Confirmado: no está cargado en Finanzas (se suma sin riesgo de duplicar)
+              </label>
               <button
                 type="button"
                 className={secondaryButtonClass}
@@ -315,6 +323,8 @@ export function CashflowMaster({ config, setConfig, data, disabled, today, money
                       startMonth: currentMonth,
                       endMonth: null,
                       note: "",
+                      replaces: null,
+                      additional: false,
                     },
                   ],
                 })

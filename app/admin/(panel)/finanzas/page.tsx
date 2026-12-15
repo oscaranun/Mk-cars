@@ -9,7 +9,15 @@ import { requireAdmin } from "@/lib/admin/auth"
 import { FinancePeriodSelector, FinancePeriodSummary, periodQuery } from "@/components/admin/finance-period"
 import { addDays, formatDate, money, startOfArgentinaDay, todayArgentina } from "@/lib/admin/format"
 import { PAYMENT_METHOD } from "@/lib/admin/labels"
-import { previousPeriod, resolvePeriod, summarizePeriod, type Period, type PeriodSummary } from "@/lib/cashflow/period"
+import {
+  DEFAULT_START,
+  periodOptions,
+  previousPeriod,
+  resolvePeriod,
+  summarizePeriod,
+  type Period,
+  type PeriodSummary,
+} from "@/lib/cashflow/period"
 import { buildRealFlow } from "@/lib/cashflow/real"
 import { loadCashflowConfig, loadCashflowData } from "@/lib/cashflow/server"
 
@@ -31,6 +39,7 @@ type Movement = {
 
 type Filters = {
   modo?: string
+  n?: string
   periodo?: string
   mes?: string
   desde?: string
@@ -44,24 +53,30 @@ type Filters = {
 const SIN_SUB = "__sin"
 
 type PeriodReport =
-  | { ok: true; summary: PeriodSummary; previous: PeriodSummary | null }
+  | { ok: true; summary: PeriodSummary; previous: PeriodSummary | null; previousLabel: string }
   | { ok: false; message: string }
 
-async function loadPeriodReport(
-  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
-  period: Period,
-  today: string,
-): Promise<PeriodReport> {
+/** Same engine as Flujo de fondos: classified movements + job counts, filtered by the same period. */
+async function loadPeriodContext(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], today: string) {
   try {
     const [settings, data] = await Promise.all([loadCashflowConfig(supabase), loadCashflowData(supabase, today)])
-    if (!settings) return { ok: false, message: "Falta la configuración del flujo de fondos para calcular saldos e inversiones." }
+    if (!settings) return { ok: false as const, message: "Falta la configuración del flujo de fondos para calcular saldos e inversiones." }
     const flow = buildRealFlow(settings.config, data, today)
-    const opening = settings.config.actual.openingCash
-    const prev = previousPeriod(period)
+    return { ok: true as const, flow, data, opening: settings.config.actual.openingCash, start: flow.firstDate ?? DEFAULT_START }
+  } catch (error) {
+    return { ok: false as const, message: error instanceof Error ? error.message : "No se pudieron calcular los indicadores." }
+  }
+}
+
+function periodReport(context: Awaited<ReturnType<typeof loadPeriodContext>>, period: Period): PeriodReport {
+  if (!context.ok) return context
+  try {
+    const prev = previousPeriod(period, context.start)
     return {
       ok: true,
-      summary: summarizePeriod(flow, data, period, opening),
-      previous: prev ? summarizePeriod(flow, data, prev, opening) : null,
+      summary: summarizePeriod(context.flow, context.data, period, context.opening),
+      previous: prev ? summarizePeriod(context.flow, context.data, prev, context.opening) : null,
+      previousLabel: prev?.label ?? "",
     }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "No se pudieron calcular los indicadores." }
@@ -76,7 +91,11 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
   const { supabase } = await requireAdmin()
   const params = await searchParams
   const today = todayArgentina()
-  const period = resolvePeriod(params, today)
+  const context = await loadPeriodContext(supabase, today)
+  const start = context.ok ? context.start : DEFAULT_START
+  const period = resolvePeriod(params, today, start)
+  const options = periodOptions(start, today)
+  const report = periodReport(context, period)
   const from = period.from
   const to = addDays(period.to, 1)
   const q = (params.q ?? "").slice(0, 120)
@@ -86,7 +105,7 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
   const keep = { q: q || undefined, tipo: tipo || undefined, concepto: conceptFilter || undefined, sub: subFilter || undefined }
   const periodParams = periodQuery(period)
 
-  const [concepts, payments, others, expenses, report, unpaid, scheduled] = await Promise.all([
+  const [concepts, payments, others, expenses, scheduled] = await Promise.all([
     supabase.from("finance_concepts").select("id, kind, name").order("name"),
     supabase
       .from("payments")
@@ -108,13 +127,6 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
       .gte("spent_on", from)
       .lt("spent_on", to)
       .limit(5000),
-    loadPeriodReport(supabase, period, today),
-    supabase
-      .from("appointments")
-      .select("id, agreed_price, adjusted_price, discount, amount_paid, confirmed_start, requested_start")
-      .eq("status", "realizado")
-      .neq("payment_status", "pagado")
-      .limit(1000),
     supabase
       .from("expenses")
       .select("id, amount")
@@ -124,15 +136,6 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
       .limit(1000),
   ])
 
-  const periodEnd = startOfArgentinaDay(to)
-  const receivables = (unpaid.data ?? [])
-    .filter((a) => (a.confirmed_start ?? a.requested_start ?? "") < periodEnd)
-    .map((a) => {
-      const price = a.adjusted_price ?? Math.max(0, Number(a.agreed_price ?? 0) - Number(a.discount ?? 0))
-      return Math.max(0, Number(price) - Number(a.amount_paid ?? 0))
-    })
-    .filter((v) => v > 0)
-  const receivable = receivables.reduce((s, v) => s + v, 0)
   const payable = (scheduled.data ?? []).reduce((s, e) => s + Number(e.amount), 0)
 
   type PaymentRow = {
@@ -233,14 +236,12 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
 
       <Card className="flex flex-col gap-4">
         <SectionTitle>Período</SectionTitle>
-        <FinancePeriodSelector period={period} today={today} keep={keep} />
+        <FinancePeriodSelector period={period} today={today} keep={keep} start={start} options={options} />
         {report.ok ? (
           <FinancePeriodSummary
             summary={report.summary}
             previous={report.previous}
-            previousLabel={previousPeriod(period)?.label ?? ""}
-            receivable={receivable}
-            receivableCount={receivables.length}
+            previousLabel={report.previousLabel}
             payable={payable}
             payableCount={scheduled.data?.length ?? 0}
           />

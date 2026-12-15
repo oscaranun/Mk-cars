@@ -3,11 +3,24 @@
 import { Fragment, useMemo, useState, type Dispatch, type SetStateAction } from "react"
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
-import type { RealFlow } from "@/lib/cashflow/real"
-import type { Config } from "@/lib/cashflow/types"
+import { AVERAGE_MONTH_DAYS, type RealFlow } from "@/lib/cashflow/real"
+import type { Config, Dataset, FinanceClass } from "@/lib/cashflow/types"
+import { previousPeriod, sinceStartPeriod, summarizePeriod, type Period } from "@/lib/cashflow/period"
 import { Stat, fieldClass, secondaryButtonClass, primaryButtonClass } from "@/components/admin/ui"
+import { FinancePeriodSelector, FinancePeriodSummary, type PeriodOptions } from "@/components/admin/finance-period"
 import { LaborGuarantee } from "./labor-guarantee"
 import { BreakdownBars, DailyChart, IncomeExpenseChart, PaybackChart, shortMonth } from "./real-charts"
+import { ProfitabilitySimulator } from "./simulator"
+
+const CLASS_LABELS: Record<FinanceClass, string> = {
+  fixed: "Fijo recurrente",
+  variable: "Variable",
+  staff: "Personal",
+  extraordinary: "Extraordinario",
+  initial_investment: "Inversión inicial",
+  additional_investment: "Inversión adicional",
+  partner_withdrawal: "Retiro de socio",
+}
 
 const whole = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
 const money = (v: number) => whole.format(v)
@@ -24,16 +37,24 @@ const stickyCell = "sticky left-0 z-10 border-b border-border/60 bg-card px-3 py
 
 export function RealFlowTab({
   flow,
-  washes,
-  ticket,
+  data,
+  period,
+  options,
+  start,
+  payable,
+  payableCount,
   config,
   setConfig,
   canEdit,
   onOpenMaster,
 }: {
   flow: RealFlow
-  washes: number
-  ticket: number | null
+  data: Dataset
+  period: Period
+  options: PeriodOptions
+  start: string
+  payable: number
+  payableCount: number
   config: Config
   setConfig: Dispatch<SetStateAction<Config>>
   canEdit: boolean
@@ -44,14 +65,42 @@ export function RealFlowTab({
   const [scope, setScope] = useState<"month" | "period">("period")
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState("")
-  const p = flow.period
-  const margin = p.operatingIncome ? (p.operatingNet / p.operatingIncome) * 100 : 0
-  const recoveredShare = flow.investmentTotal ? Math.min(100, (flow.recovered / flow.investmentTotal) * 100) : 0
-  const worker = flow.sections.find((s) => s.key === "worker")
-  const workerReal = worker
-    ? flow.months.filter((m) => m.source !== "forecast").reduce((s, m) => s + (worker.values[m.month] ?? 0), 0)
-    : 0
-  const serviceDays = new Set(flow.movements.filter((m) => m.origin === "cobro" && !m.excluded).map((m) => m.date)).size
+  const opening = config.actual.openingCash
+  const { summary, previous, previousLabel, base } = useMemo(() => {
+    const prev = previousPeriod(period, start)
+    const all = summarizePeriod(flow, data, sinceStartPeriod(start, flow.today), opening)
+    const workedDays = new Set(flow.movements.filter((m) => m.origin === "cobro" && !m.excluded).map((m) => m.date)).size
+    const elapsedMonths = Math.max(1, flow.daysElapsed) / AVERAGE_MONTH_DAYS
+    const vehicles = all.counts.vehicles
+    return {
+      summary: summarizePeriod(flow, data, period, opening),
+      previous: prev ? summarizePeriod(flow, data, prev, opening) : null,
+      previousLabel: prev?.label ?? "",
+      base: {
+        vehiclesPerDay: workedDays ? vehicles / workedDays : 0,
+        daysPerMonth: Math.min(31, Math.round(workedDays / elapsedMonths)) || 26,
+        ticket: all.counts.ticketPerVehicle ?? 0,
+        commissionRate: all.operatingIncome > 0 ? all.staff / all.operatingIncome : 0,
+        fixedMonthly: all.fixed / elapsedMonths,
+        variablePerVehicle: vehicles ? all.variable / vehicles : 0,
+        provisionMonthly: flow.provisionMonthly,
+        capitalTotal: all.recovery.capitalTotal,
+        pendingCapital: all.recovery.pendingCapital,
+        today: flow.today,
+      },
+    }
+  }, [flow, data, period, start, opening])
+  const r = summary.recovery
+  const theoreticalShare = Math.min(100, Math.max(0, (r.theoreticalShare ?? 0) * 100))
+  const longDate = (date: string) =>
+    new Date(`${date}T12:00:00-03:00`).toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Argentina/Buenos_Aires" })
+  const setClass = (id: string, value: FinanceClass, fallback: FinanceClass | null) =>
+    setConfig((c) => {
+      const classes = { ...c.actual.classes }
+      if (value === fallback) delete classes[id]
+      else classes[id] = value
+      return { ...c, actual: { ...c.actual, classes } }
+    })
 
   const breakdown = (direction: "income" | "expense") => {
     const months = scope === "month" ? [selected] : flow.months.filter((m) => m.source !== "forecast").map((m) => m.month)
@@ -121,88 +170,96 @@ export function RealFlowTab({
   }
 
   const summaryRows: [string, (m: string) => number, string?][] = [
-    ["Resultado operativo", (m) => flow.totals[m].operatingNet, "font-semibold"],
+    ["Resultado operativo recurrente", (m) => flow.totals[m].operatingNet, "font-semibold"],
     ["Flujo neto del mes", (m) => flow.totals[m].net],
-    ["Saldo acumulado", (m) => flow.totals[m].cumulative, "font-semibold"],
+    ["Saldo de caja acumulado (real y proyectado)", (m) => flow.totals[m].cumulative, "font-semibold"],
   ]
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <p className="text-sm text-muted-foreground">
         {flow.firstDate
-          ? `Datos reales del panel desde ${new Date(`${flow.firstDate}T12:00:00-03:00`).toLocaleDateString("es-AR")} hasta hoy (${flow.daysElapsed} días). `
+          ? `Inicio de actividades: ${longDate(start)} (${flow.daysElapsed} días). `
           : "Todavía no hay movimientos registrados. "}
-        Los meses proyectados usan el promedio real y los recurrentes cargados en Master.
+        Mismo motor y mismos filtros que Finanzas: para un mismo período, los indicadores coinciden.
       </p>
 
-      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat
-          label="Resultado operativo acumulado"
-          value={money(p.operatingNet)}
-          hint={`Margen ${percent(margin)} sobre ${money(p.operatingIncome)} de ingresos`}
-        />
-        <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
-          <dt className="text-xs text-muted-foreground">Recupero de la inversión</dt>
-          <dd className="flex flex-col gap-2">
-            {flow.investmentTotal > 0 ? (
-              <>
-                <span className="text-xl font-semibold tabular-nums">{percent(recoveredShare)}</span>
-                <span
-                  className="h-2 rounded-full bg-muted/40"
-                  role="progressbar"
-                  aria-valuenow={Math.round(recoveredShare)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Porcentaje recuperado"
-                >
-                  <span className="block h-2 rounded-full bg-electric" style={{ width: `${recoveredShare}%` }} />
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {money(Math.max(0, flow.recovered))} de {money(flow.investmentTotal)}
-                </span>
-              </>
-            ) : (
-              <button type="button" className="w-fit text-sm text-electric underline-offset-4 hover:underline" onClick={onOpenMaster}>
-                Cargá la inversión real en Master
-              </button>
-            )}
-          </dd>
-        </div>
-        <Stat
-          label="Recupero estimado"
-          value={
-            flow.paybackMonths === null
-              ? flow.investmentTotal
-                ? "Sin margen positivo"
-                : "—"
-              : flow.paybackMonths === 0
-                ? "Recuperada"
-                : `${flow.paybackMonths.toLocaleString("es-AR", { maximumFractionDigits: 1 })} meses`
-          }
-          hint={flow.paybackMonth && flow.paybackMonths ? `Aprox. ${longMonth(flow.paybackMonth)} al ritmo actual` : "Al ritmo operativo actual"}
-        />
-        <Stat
-          label="Resultado operativo mensual promedio"
-          value={money(flow.monthly.operatingNet)}
-          hint={`${money(flow.monthly.income)} ingresos − ${money(flow.monthly.expense)} egresos por mes`}
-        />
-        <Stat label="Ingreso promedio por día" value={money(flow.daily.income)} hint={`Egreso promedio ${money(flow.daily.expense)} por día`} />
-        <Stat
-          label="Lavados y ticket promedio"
-          value={`${washes.toLocaleString("es-AR")} · ${ticket === null ? "—" : money(ticket)}`}
-          hint={serviceDays ? `${(washes / serviceDays).toLocaleString("es-AR", { maximumFractionDigits: 1 })} lavados por día trabajado` : "Sin días con cobros"}
-        />
-        <Stat
-          label="Peso del personal"
-          value={percent(p.operatingIncome ? (workerReal / p.operatingIncome) * 100 : 0)}
-          hint={`${money(workerReal)} en honorarios y comisiones`}
-        />
-        <Stat
-          label="Saldo de caja estimado"
-          value={money(p.cumulative)}
-          hint="Saldo inicial + flujo neto, incluida la inversión"
-        />
-      </dl>
+      <FinancePeriodSelector period={period} today={flow.today} keep={{}} start={start} options={options} />
+      <FinancePeriodSummary
+        summary={summary}
+        previous={previous}
+        previousLabel={previousLabel}
+        payable={payable}
+        payableCount={payableCount}
+      />
+
+      {flow.warnings.length > 0 && (
+        <ul role="status" className="flex flex-col gap-1 rounded-2xl border border-amber-400/40 p-4 text-sm text-amber-200">
+          {flow.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+
+      <section className="flex flex-col gap-3" aria-labelledby="payback-title">
+        <h2 id="payback-title" className="font-semibold">
+          Plazo de recupero del capital
+        </h2>
+        <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
+            <dt className="text-xs text-muted-foreground">Recupero teórico por resultados operativos</dt>
+            <dd className="flex flex-col gap-2">
+              {r.capitalTotal > 0 ? (
+                <>
+                  <span className="text-xl font-semibold tabular-nums">{percent(theoreticalShare)}</span>
+                  <span
+                    className="h-2 rounded-full bg-muted/40"
+                    role="progressbar"
+                    aria-valuenow={Math.round(theoreticalShare)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Porcentaje recuperado por resultados operativos"
+                  >
+                    <span className="block h-2 rounded-full bg-electric" style={{ width: `${theoreticalShare}%` }} />
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {money(Math.max(0, r.operatingResultToDate))} de {money(r.capitalTotal)}
+                  </span>
+                </>
+              ) : (
+                <button type="button" className="w-fit text-sm text-electric underline-offset-4 hover:underline" onClick={onOpenMaster}>
+                  Cargá la inversión real en Master
+                </button>
+              )}
+            </dd>
+          </div>
+          <Stat
+            label="Plazo estimado de recupero"
+            value={
+              flow.paybackMonths === null
+                ? flow.investmentTotal
+                  ? "Sin margen positivo"
+                  : "—"
+                : flow.paybackMonths === 0
+                  ? "Recuperado"
+                  : `${flow.paybackMonths.toLocaleString("es-AR", { maximumFractionDigits: 1 })} meses`
+            }
+            hint="Capital pendiente ÷ resultado recurrente mensual neto de previsión"
+          />
+          <Stat
+            label="Fecha estimada de recupero"
+            value={flow.paybackDate ? longDate(flow.paybackDate) : "—"}
+            hint="Al ritmo recurrente actual, sin extraordinarios"
+          />
+          <Stat
+            label="Resultado recurrente mensual promedio"
+            value={money(flow.monthly.operatingNet)}
+            hint={`Previsión proyectada ${money(flow.provisionMonthly)} por mes (editable en Master)`}
+          />
+        </dl>
+      </section>
+
+      <ProfitabilitySimulator key={`${base.capitalTotal}-${base.ticket}-${base.provisionMonthly}`} base={base} />
 
       <LaborGuarantee labor={flow.labor} />
 
@@ -380,8 +437,9 @@ export function RealFlowTab({
           </table>
         </div>
         <p className="text-xs text-muted-foreground">
-          Valores en cursiva = proyección. El saldo acumulado parte del saldo inicial de Master e incluye la inversión
-          real cargada allí.{flow.breakEvenMonth ? ` El saldo vuelve a ser positivo en ${longMonth(flow.breakEvenMonth)}.` : ""}
+          Valores en cursiva = proyección (promedio recurrente real sin extraordinarios + previsión de Master). El
+          saldo de caja parte del saldo inicial e incluye inversiones, aportes y retiros; no es el capital pendiente
+          de recuperar.{flow.breakEvenMonth ? ` El saldo vuelve a ser positivo en ${longMonth(flow.breakEvenMonth)}.` : ""}
         </p>
       </section>
 
@@ -443,6 +501,24 @@ export function RealFlowTab({
                         {!m.ledger ? " · cargado en Master" : ""}
                       </span>
                     </div>
+                    {m.ledger && m.direction === "expense" && m.financeClass && (
+                      <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        <span className="sr-only">Clasificación de {m.concept}</span>
+                        <select
+                          value={m.financeClass}
+                          disabled={!canEdit || m.excluded}
+                          onChange={(e) => setClass(m.id, e.target.value as FinanceClass, m.defaultClass)}
+                          className={`${fieldClass} py-1 text-xs ${m.financeClass !== m.defaultClass ? "text-electric" : ""}`}
+                        >
+                          {(Object.keys(CLASS_LABELS) as FinanceClass[]).map((k) => (
+                            <option key={k} value={k}>
+                              {CLASS_LABELS[k]}
+                              {k === m.defaultClass ? " (por concepto)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <span
                       className={`shrink-0 text-sm font-medium tabular-nums ${m.direction === "income" ? "text-emerald-300" : "text-red-200"}`}
                     >
