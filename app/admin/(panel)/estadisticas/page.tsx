@@ -32,7 +32,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Search
   const spanMs = new Date(range.toISO).getTime() - new Date(range.fromISO).getTime()
   const prevFromISO = new Date(new Date(range.fromISO).getTime() - spanMs).toISOString()
 
-  const [inquiries, newClients, services, payments, allServices, outstanding, expenses, prevPayments, prevServices] = await Promise.all([
+  const [inquiries, newClients, services, payments, allServices, outstanding, expenses, prevPayments, prevServices, warranties] = await Promise.all([
     supabase.from("inquiries").select("commercial_status, source").gte("created_at", range.fromISO).lt("created_at", range.toISO).limit(5000),
     supabase.from("clients").select("id", { count: "exact", head: true }).gte("created_at", range.fromISO).lt("created_at", range.toISO),
     supabase
@@ -53,7 +53,17 @@ export default async function StatsPage({ searchParams }: { searchParams: Search
       return excludeVoided ? q.is("voided_at", null) : q
     }),
     supabase.from("services").select("id", { count: "exact", head: true }).gte("performed_at", prevFromISO).lt("performed_at", range.fromISO),
+    supabase
+      .from("appointments")
+      .select("warranty_mode")
+      .not("warranty_of", "is", null)
+      .neq("status", "cancelado")
+      .gte("confirmed_start", range.fromISO)
+      .lt("confirmed_start", range.toISO)
+      .limit(5000),
   ])
+  const warrantyRows = warranties.data ?? []
+  const warrantyHome = warrantyRows.filter((w) => w.warranty_mode === "domicilio").length
 
   const inq = inquiries.data ?? []
   const svc = services.data ?? []
@@ -128,6 +138,11 @@ export default async function StatsPage({ searchParams }: { searchParams: Search
         )}
         <Stat label="Cobrado vs anterior" value={money(collected)} hint={delta(collected, prevCollected)} />
         <Stat label="Lavados vs anterior" value={svc.length} hint={delta(svc.length, prevWashes)} />
+        <Stat
+          label="Garantías Lluvia usadas"
+          value={warrantyRows.length}
+          hint={`${svc.length ? Math.round((warrantyRows.length / svc.length) * 100) : 0}% de los lavados · ${warrantyHome} a domicilio`}
+        />
       </dl>
 
       <div className="grid gap-6 md:grid-cols-2">

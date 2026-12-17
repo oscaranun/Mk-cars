@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { type WarrantyInfo, warrantyDeadline } from "@/lib/admin/warranty"
 
 export type FichaVehicle = {
   position: number
@@ -32,9 +33,12 @@ export type TurnoFicha = {
   payments: FichaPayment[]
   notes: { id: string; body: string; authorEmail: string | null; createdAt: string }[]
   history: { from: string | null; to: string; at: string }[]
+  warranty: WarrantyInfo
 }
 
 type Row = {
+  warranty_of: string | null
+  warranty_mode: string | null
   id: string
   status: string
   payment_status: string | null
@@ -66,13 +70,14 @@ export async function getTurnoFicha(supabase: SupabaseClient, id: string): Promi
   const { data: row } = await supabase
     .from("appointments")
     .select(
-      "id, status, payment_status, service, requested_start, confirmed_start, duration_minutes, address, neighborhood, operator, contact_name, cancel_reason, discount, created_at, vehicle_id, client:clients(id, full_name, whatsapp, email), legacy_vehicle:vehicles!appointments_vehicle_id_fkey(category, category_label, brand, model)",
+      "id, warranty_of, warranty_mode, status, payment_status, service, requested_start, confirmed_start, duration_minutes, address, neighborhood, operator, contact_name, cancel_reason, discount, created_at, vehicle_id, client:clients(id, full_name, whatsapp, email), legacy_vehicle:vehicles!appointments_vehicle_id_fkey(category, category_label, brand, model)",
     )
     .eq("id", id)
     .maybeSingle<Row>()
   if (!row || !row.client) return null
 
-  const [lines, payments, notes, history, price] = await Promise.all([
+  const start = row.confirmed_start ?? row.requested_start
+  const [lines, payments, notes, history, price, related] = await Promise.all([
     supabase
       .from("appointment_vehicles")
       .select("position, category, price_applied, vehicle:vehicles(category, category_label, brand, model)")
@@ -97,7 +102,36 @@ export async function getTurnoFicha(supabase: SupabaseClient, id: string): Promi
       .eq("entity_id", id)
       .order("changed_at", { ascending: false }),
     supabase.rpc("appointment_final_price", { p_id: id }),
+    row.warranty_of
+      ? supabase.from("appointments").select("id, confirmed_start, requested_start, warranty_mode, status").eq("id", row.warranty_of).limit(1)
+      : supabase
+          .from("appointments")
+          .select("id, confirmed_start, requested_start, warranty_mode, status")
+          .eq("warranty_of", id)
+          .neq("status", "cancelado")
+          .limit(1),
   ])
+
+  const other = related.data?.[0] ?? null
+  const warranty: WarrantyInfo = row.warranty_of
+    ? {
+        kind: "repaso",
+        mode: row.warranty_mode ?? "local",
+        sourceId: row.warranty_of,
+        sourceStart: other ? (other.confirmed_start ?? other.requested_start) : null,
+      }
+    : {
+        kind: "lavado",
+        deadline: warrantyDeadline(start, row.duration_minutes ?? 60),
+        claim: other
+          ? {
+              id: other.id,
+              start: other.confirmed_start ?? other.requested_start,
+              mode: other.warranty_mode ?? "local",
+              status: other.status,
+            }
+          : null,
+      }
 
   let vehicles: FichaVehicle[] = (lines.data ?? []).map((l) => ({
     position: l.position,
@@ -133,7 +167,8 @@ export async function getTurnoFicha(supabase: SupabaseClient, id: string): Promi
     status: row.status,
     paymentStatus: row.payment_status ?? "pendiente",
     service: row.service,
-    start: row.confirmed_start ?? row.requested_start,
+    start,
+    warranty,
     durationMinutes: row.duration_minutes ?? 60,
     address: row.address,
     neighborhood: row.neighborhood,
