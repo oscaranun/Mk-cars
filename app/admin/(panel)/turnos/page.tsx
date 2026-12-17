@@ -72,8 +72,9 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
         !needle ||
         [r.contact_name, r.client?.full_name, r.client?.whatsapp, r.service].some((v) => v?.toLowerCase().includes(needle)),
     )
-  const upcoming = rows.filter((r) => r.start && new Date(r.start).getTime() >= now).reverse()
-  const past = rows.filter((r) => !r.start || new Date(r.start).getTime() < now)
+  const startTime = (r: { start: string | null }) => (r.start ? new Date(r.start).getTime() : Number.NEGATIVE_INFINITY)
+  const upcoming = rows.filter((r) => startTime(r) >= now).sort((a, b) => startTime(a) - startTime(b))
+  const past = rows.filter((r) => startTime(r) < now).sort((a, b) => startTime(b) - startTime(a))
 
   const hrefFor = (key: string, onlyMissingBarrio = missingBarrio, onlyUnpaid = unpaidOnly) => {
     const params = new URLSearchParams()
