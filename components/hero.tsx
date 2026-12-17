@@ -1,5 +1,5 @@
 import Image from "next/image"
-import { ArrowRight, Droplets, MapPin, MessageCircle } from "lucide-react"
+import { ArrowRight, CloudRain, Droplets, MapPin, MessageCircle } from "lucide-react"
 import { HowItWorks } from "@/components/how-it-works"
 import { COVERAGE_ZONES, formatARS, whatsappUrl } from "@/lib/site"
 
@@ -7,7 +7,7 @@ export function Hero({ fromPrice }: { fromPrice: number | null }) {
   return (
     <section
       id="inicio"
-      className="relative isolate overflow-hidden rounded-b-[2.5rem] bg-deep pb-14 pt-[12.75rem] text-white md:rounded-b-[3.5rem] md:pb-24 md:pt-[17.5rem]"
+      className="relative isolate overflow-hidden rounded-b-[2.5rem] bg-deep pb-14 pt-[15.5rem] text-white md:rounded-b-[3.5rem] md:pb-24 md:pt-[19.75rem]"
     >
       <div
         className="absolute -top-32 left-1/2 -z-10 size-[38rem] -translate-x-1/2 rounded-full bg-primary/30 blur-[120px]"
@@ -91,6 +91,15 @@ export function Hero({ fromPrice }: { fromPrice: number | null }) {
               Ver precios
             </a>
           </div>
+
+          <a
+            href="#garantia-lluvia"
+            className="animate-fade-up mt-4 inline-flex min-h-9 items-center gap-2 rounded-full border border-electric/40 bg-electric/10 px-4 text-sm font-medium text-electric transition-colors hover:bg-electric/20"
+            style={{ animationDelay: "450ms" }}
+          >
+            <CloudRain className="size-4" aria-hidden="true" />
+            Incluye Garantía Lluvia 24 h
+          </a>
 
           <div
             id="cobertura"

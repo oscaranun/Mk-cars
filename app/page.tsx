@@ -2,6 +2,7 @@ import { BeforeAfter } from "@/components/before-after"
 import { Benefits } from "@/components/benefits"
 import { Booking } from "@/components/booking"
 import { Hero } from "@/components/hero"
+import { RainGuarantee } from "@/components/rain-guarantee"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 import { WhatsAppFloat } from "@/components/whatsapp-float"
@@ -29,6 +30,7 @@ export default async function Page() {
         <Hero fromPrice={prices ? Math.min(prices.auto, prices.suv, prices.pickup, prices.pickup_xl) : null} />
         <Benefits />
         <BeforeAfter />
+        <RainGuarantee />
         <Booking prices={prices} blockedDates={blockedDates.map((b) => b.day)} zoneBookingEnabled={zoneBookingEnabled} zoneServices={zoneServices} />
       </main>
       <SiteFooter />
