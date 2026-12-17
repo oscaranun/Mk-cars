@@ -132,7 +132,7 @@ export default async function AdminTodayPage() {
       <PendingSection items={pending.data ?? []} now={now} />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <AgendaSection items={agendaItems} overbooked={overbooked} />
+        <AgendaSection items={agendaItems} overbooked={overbooked} today={today} />
         <div className="flex flex-col gap-6">
           <InquiriesSection items={inquiries.data ?? []} />
           <UnpaidSection items={unpaidServices} appointments={unpaidAppointments} />
