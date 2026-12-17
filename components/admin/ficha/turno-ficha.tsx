@@ -24,6 +24,8 @@ import type { TurnoFicha as Ficha } from "@/lib/admin/turno-ficha"
 import { PaymentForm } from "./payment-form"
 import { StatusPanel } from "./status-panel"
 import { VehicleFields } from "./vehicle-fields"
+import { WarrantyPanel } from "./warranty-panel"
+import { todayArgentina } from "@/lib/admin/format"
 
 const smallButton = `${secondaryButtonClass} min-h-10 px-4`
 
@@ -172,6 +174,14 @@ export function TurnoFicha({ ficha }: { ficha: Ficha }) {
         </div>
 
         <div className="flex flex-col gap-5">
+          <WarrantyPanel
+            appointmentId={ficha.id}
+            status={ficha.status}
+            balance={balance}
+            warranty={ficha.warranty}
+            today={todayArgentina()}
+            now={new Date().toISOString()}
+          />
           <Card className="flex flex-col gap-4">
             <SectionTitle>Pagos</SectionTitle>
             <dl className="grid grid-cols-3 gap-2 rounded-2xl bg-surface/60 p-3 text-center">
