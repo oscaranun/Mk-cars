@@ -36,13 +36,20 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     locale: "es_AR",
     type: "website",
-    images: [{ url: "/images/hero-light.png", alt: "MK Cars lavando un auto a domicilio en Mendoza" }],
+    images: [
+      {
+        url: "/images/og-reservar.png",
+        width: 1200,
+        height: 630,
+        alt: "Camioneta ploteada de MK Cars, lavado premium a domicilio en Mendoza",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Lavado de autos a domicilio en Mendoza | MK Cars",
     description,
-    images: ["/images/hero-light.png"],
+    images: ["/images/og-reservar.png"],
   },
   other: {
     "geo.region": "AR-M",
