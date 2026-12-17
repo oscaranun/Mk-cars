@@ -7,9 +7,10 @@ import { DuplicateDeleteButton, ManualDuplicateDeleteButton } from "@/components
 import { QuickBarrioForm } from "@/components/admin/quick-barrio-form"
 import { TurnosViews } from "@/components/admin/turnos-views"
 import { Badge, EmptyState, PageHeader, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
+import { WasherScheduleButton } from "@/components/admin/washer-schedule-button"
 import { requireAdmin } from "@/lib/admin/auth"
 import { findDuplicateIds } from "@/lib/admin/duplicates"
-import { formatDateTime, money } from "@/lib/admin/format"
+import { formatDateTime, money, todayArgentina } from "@/lib/admin/format"
 import { APPOINTMENT_STATUS, PAYMENT_STATUS, appointmentTone, paymentTone } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
 
@@ -105,7 +106,10 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
         }
       />
 
-      <TurnosViews current="lista" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TurnosViews current="lista" />
+        <WasherScheduleButton defaultDate={todayArgentina()} showDatePicker />
+      </div>
 
       {eliminada === "1" && <DeletedNotice />}
       {duplicateIds.size > 0 && (
