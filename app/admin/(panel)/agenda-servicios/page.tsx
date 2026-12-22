@@ -13,6 +13,7 @@ import {
 import { WhatsappAction } from "@/components/admin/whatsapp-action"
 import { REQUEST_STATUS, WEEKDAYS, type Zone } from "@/lib/zones/types"
 import { APPOINTMENT_STATUS } from "@/lib/admin/labels"
+import { resolveZona } from "@/lib/zona"
 import { ActionForm } from "@/components/admin/action-form"
 import { WhatsappComposer } from "@/components/admin/whatsapp-composer"
 import {
@@ -105,7 +106,7 @@ function RequestCard({
         <div>
           <dt className="text-muted-foreground">Zona / barrio</dt>
           <dd>
-            {zone?.name ?? "Revisión manual"} · {p.neighborhood || "Barrio a verificar"}
+            {zone?.name ?? "Revisión manual"} · {resolveZona(p.neighborhood, p.address)?.name ?? "Barrio a verificar"}
           </dd>
         </div>
         <div>
@@ -486,7 +487,8 @@ export default async function ServiceAgenda({
                   {a.address}
                 </td>
                 <td className={tdClass}>
-                  {weekRequests.find((r) => r.appointment_id === a.id)?.payload.neighborhood || "Barrio a verificar"}
+                  {resolveZona(weekRequests.find((r) => r.appointment_id === a.id)?.payload.neighborhood, a.address)?.name ??
+                    "Barrio a verificar"}
                   <br />
                   {a.appointment_vehicles
                     .map((v) =>

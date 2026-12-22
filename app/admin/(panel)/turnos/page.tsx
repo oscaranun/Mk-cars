@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, ChevronRight, MapPinOff, Plus, Wallet } from "lucide-react"
+import { AlertTriangle, ChevronRight, MapPin, MapPinOff, Plus, Wallet } from "lucide-react"
 import { BookingLinkButton } from "@/components/admin/booking-link-button"
 import { DeletedNotice } from "@/components/admin/deleted-notice"
 import { DuplicateDeleteButton, ManualDuplicateDeleteButton } from "@/components/admin/duplicate-notice"
@@ -13,6 +13,7 @@ import { findDuplicateIds } from "@/lib/admin/duplicates"
 import { formatDateTime, money, todayArgentina } from "@/lib/admin/format"
 import { APPOINTMENT_STATUS, PAYMENT_STATUS, appointmentTone, paymentTone } from "@/lib/admin/labels"
 import { cn } from "@/lib/utils"
+import { resolveZona, zonaLabel } from "@/lib/zona"
 
 export const metadata: Metadata = { title: "Turnos" }
 
@@ -27,6 +28,7 @@ type Row = {
   client_id: string | null
   contact_name: string | null
   neighborhood: string | null
+  address: string | null
   client: { full_name: string; whatsapp: string | null } | null
 }
 
@@ -52,7 +54,7 @@ export default async function TurnosPage({ searchParams }: { searchParams: Searc
   let query = supabase
     .from("appointments")
     .select(
-      "id, status, payment_status, service, requested_start, confirmed_start, agreed_price, client_id, contact_name, neighborhood, client:clients!inner(full_name, whatsapp, is_demo)",
+      "id, status, payment_status, service, requested_start, confirmed_start, agreed_price, client_id, contact_name, neighborhood, address, client:clients!inner(full_name, whatsapp, is_demo)",
     )
     .eq("client.is_demo", false)
     .order("requested_start", { ascending: false, nullsFirst: false })
@@ -197,7 +199,9 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
         <EmptyState>No hay turnos.</EmptyState>
       ) : (
         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-3xl border border-border bg-card">
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const zona = resolveZona(r.neighborhood, r.address)
+            return (
             <li key={r.id} className={r.duplicate ? "bg-amber-400/5" : undefined}>
               <div className="flex items-center">
               <Link href={`/admin/turnos/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 transition hover:bg-surface/60">
@@ -212,9 +216,15 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                   </div>
                   <span className="truncate text-sm text-muted-foreground">
                     {r.start ? formatDateTime(r.start) : "Sin fecha"} · {r.service}
-                    {r.neighborhood?.trim() ? ` · ${r.neighborhood}` : ""}
                     {r.agreed_price ? ` · ${money(r.agreed_price)}` : ""}
                   </span>
+                  {r.address?.trim() && <span className="truncate text-sm text-muted-foreground">{r.address}</span>}
+                  {zona && (
+                    <span className="flex items-center gap-1.5 text-sm text-electric">
+                      <MapPin className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{zonaLabel(zona)}</span>
+                    </span>
+                  )}
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
@@ -224,7 +234,7 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                 </div>
               )}
               </div>
-              {!r.neighborhood?.trim() && (
+              {!zona && (
                 <div className="flex items-center gap-2 border-t border-border px-4 py-2">
                   <MapPinOff className="size-4 shrink-0 text-amber-300" aria-hidden="true" />
                   <QuickBarrioForm appointmentId={r.id} clientName={r.contact_name || r.client?.full_name || "este turno"} />
@@ -237,7 +247,8 @@ function TurnoList({ title, rows }: { title: string; rows: (Row & { start: strin
                 </div>
               )}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
     </section>
