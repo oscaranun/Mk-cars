@@ -10,6 +10,8 @@ import { ReviewSection } from "@/components/admin/review-section"
 import { Badge, Card, DetailRow, EmptyState, Field, SectionTitle, TextLink, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { requireAdmin } from "@/lib/admin/auth"
 import { WhatsappAction } from "@/components/admin/whatsapp-action"
+import { ClientLocation } from "@/components/admin/client-location"
+import { resolveClientZona } from "@/lib/zona"
 import { formatDate, formatDateTime, formatWhatsapp, money } from "@/lib/admin/format"
 import { WHATSAPP_DEFAULT_PREFIX } from "@/lib/booking"
 import {
@@ -60,6 +62,7 @@ type ClientDetail = {
     service: string
     status: string
     address: string
+    neighborhood: string | null
     payment_status: string
     amount_paid: number | string
     adjusted_price: number | string | null
@@ -87,7 +90,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       `id, full_name, whatsapp, email, source, notes, created_at, last_interaction_at, marketing_consent, marketing_consent_at, whatsapp_opt_out_at, privacy_consent_at, archived_at, archive_reason,
        vehicles(id, category, category_label, brand, model, plate, created_at),
        inquiries(id, created_at, service, commercial_status, source),
-       appointments(id, requested_start, confirmed_start, service, status, address, payment_status, amount_paid, adjusted_price, agreed_price),
+       appointments(id, requested_start, confirmed_start, service, status, address, neighborhood, payment_status, amount_paid, adjusted_price, agreed_price),
        services(id, performed_at, wash_type, final_price, amount_paid, payment_status, payments(id, amount, method, paid_at))`,
     )
     .eq("id", id)
@@ -110,6 +113,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const openAppointments = appointments
     .filter((a) => ["solicitado", "reprogramado", "esperando_cliente", "confirmado", "realizado"].includes(a.status))
     .slice(0, 6)
+  const latestAddress = appointments.find((a) => a.address?.trim())?.address
+  const zona = resolveClientZona(appointments)
   const services = byDateDesc(client.services, (s) => s.performed_at)
   const payments = byDateDesc(
     services.flatMap((s) => s.payments.map((p) => ({ ...p, wash: s.wash_type }))),
@@ -151,6 +156,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             <p className="text-sm text-muted-foreground">
               Cliente desde {formatDate(client.created_at)} · Origen: {client.source}
             </p>
+            <ClientLocation address={latestAddress} zona={zona} />
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href={`/admin/turnos/nuevo?cliente=${client.id}`} className={secondaryButtonClass}>

@@ -16,6 +16,7 @@ import {
   thClass,
 } from "@/components/admin/ui"
 import { ClientRowActions } from "@/components/admin/client-row-actions"
+import { resolveClientZona, zonaLabel } from "@/lib/zona"
 import { requireAdmin } from "@/lib/admin/auth"
 import { formatDate, formatWhatsapp, money, sanitizeSearch } from "@/lib/admin/format"
 import { VEHICLE_CATEGORY } from "@/lib/admin/labels"
@@ -99,6 +100,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
       ...c,
       neighborhoods,
       addresses,
+      zona: resolveClientZona(c.appointments),
       locationText: normalizeText([...neighborhoods, ...addresses].join(" | ")),
       firstInquiry: c.inquiries.reduce<string | null>((min, i) => (!min || i.created_at < min ? i.created_at : min), null),
       washes: c.services.length,
@@ -241,11 +243,12 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
                 <td className={tdClass}>
                   <TextLink href={`/admin/clientes/${c.id}`}>{c.full_name}</TextLink>
                   <p className="text-xs text-muted-foreground">Origen: {c.source}</p>
-                  {(c.neighborhoods.length > 0 || c.addresses.length > 0) && (
-                    <p className="max-w-64 truncate text-xs text-muted-foreground" title={[...c.neighborhoods, ...c.addresses].join(" · ")}>
-                      {c.neighborhoods.length ? c.neighborhoods.join(", ") : c.addresses[0]}
+                  {c.addresses.length > 0 && (
+                    <p className="max-w-64 truncate text-xs text-muted-foreground" title={c.addresses.join(" · ")}>
+                      {c.addresses[0]}
                     </p>
                   )}
+                  {c.zona && <p className="max-w-64 truncate text-xs font-medium">{zonaLabel(c.zona)}</p>}
                   {(c.review_status !== "pendiente" || c.marketing_consent || c.whatsapp_opt_out_at) && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {c.review_status !== "pendiente" && (
