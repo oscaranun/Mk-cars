@@ -1,17 +1,20 @@
 import { MapPin } from "lucide-react"
 import { type Zona, zonaLabel } from "@/lib/zona"
 import { AddressMap } from "@/components/admin/address-map"
+import { ClientBarrioForm } from "@/components/admin/client-barrio-form"
 
 export function ClientLocation({
   address,
   zona,
   appointmentId,
   hasStoredBarrio = false,
+  clientId,
 }: {
   address?: string | null
   zona: Zona | null
   appointmentId?: string | null
   hasStoredBarrio?: boolean
+  clientId?: string
 }) {
   if (!address?.trim() && !zona) return null
   return (
@@ -22,6 +25,7 @@ export function ClientLocation({
         <span className={zona ? "font-medium text-foreground" : "text-muted-foreground italic"}>
           {zona ? zonaLabel(zona) : "Barrio a verificar"}
         </span>
+        {clientId && <ClientBarrioForm clientId={clientId} current={zona?.name} />}
         {address?.trim() && (
           <AddressMap address={address.trim()} appointmentId={appointmentId} hasBarrio={hasStoredBarrio} />
         )}

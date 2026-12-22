@@ -162,6 +162,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             zona={zona}
             appointmentId={latestWithAddress?.id}
             hasStoredBarrio={Boolean(latestWithAddress?.neighborhood?.trim())}
+            clientId={client.id}
           />
           </div>
           <div className="flex flex-wrap gap-2">

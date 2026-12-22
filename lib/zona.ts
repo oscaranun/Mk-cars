@@ -49,7 +49,7 @@ const KNOWN_ZONES: [RegExp, string][] = [
 
 const DEPARTMENTS: [RegExp, string][] = [
   [/\bgodoy cruz\b/, "Godoy Cruz"],
-  [/\blujan\b/, "Luján de Cuyo"],
+  [/\blujan( de cuyo)?\b/, "Luján de Cuyo"],
   [/\bmaipu\b/, "Maipú"],
   [/\b(guaymallen|gllen)\b/, "Guaymallén"],
   [/\blas heras\b/, "Las Heras"],
