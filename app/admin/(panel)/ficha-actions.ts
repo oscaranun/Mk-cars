@@ -93,6 +93,36 @@ export async function setTurnoBarrio(_prev: ActionState, data: FormData): Promis
   return done("Barrio guardado.")
 }
 
+const addressKey = (value: string | null) =>
+  (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+
+/** Barrio del cliente: se aplica a sus turnos en la dirección actual y a los que no tienen un barrio elegido a mano. */
+export async function setClientBarrio(_prev: ActionState, data: FormData): Promise<ActionState> {
+  const supabase = await getAdminClient()
+  if (!supabase) return fail("Sesión vencida. Volvé a ingresar.")
+  const clientId = text(data, "client_id", 36)
+  if (!UUID_RE.test(clientId)) return fail("Cliente inválido.")
+  const neighborhood = text(data, "neighborhood", 120)
+  if (neighborhood.length < 2) return fail("Elegí un barrio.")
+
+  const { data: rows, error: readError } = await supabase
+    .from("appointments")
+    .select("id, address, neighborhood, neighborhood_auto")
+    .eq("client_id", clientId)
+    .order("created_at", { ascending: false })
+  if (readError) return dbError(readError, "No se pudo guardar el barrio.")
+
+  const currentAddress = addressKey(rows?.find((r) => r.address?.trim())?.address ?? null)
+  const ids = (rows ?? [])
+    .filter((r) => (currentAddress && addressKey(r.address) === currentAddress) || r.neighborhood_auto || !r.neighborhood?.trim())
+    .map((r) => r.id)
+  if (ids.length === 0) return fail("El cliente todavía no tiene turnos.")
+
+  const { error } = await supabase.from("appointments").update({ neighborhood }).in("id", ids)
+  if (error) return dbError(error, "No se pudo guardar el barrio.")
+  return done("Barrio del cliente actualizado.")
+}
+
 /* --------------------------------- Estado --------------------------------- */
 
 const STATUSES = ["solicitado", "confirmado", "reprogramado", "realizado", "cancelado"] as const
