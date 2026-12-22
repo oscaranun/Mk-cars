@@ -113,7 +113,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const openAppointments = appointments
     .filter((a) => ["solicitado", "reprogramado", "esperando_cliente", "confirmado", "realizado"].includes(a.status))
     .slice(0, 6)
-  const latestAddress = appointments.find((a) => a.address?.trim())?.address
+  const latestWithAddress = appointments.find((a) => a.address?.trim())
+  const latestAddress = latestWithAddress?.address
   const zona = resolveClientZona(appointments)
   const services = byDateDesc(client.services, (s) => s.performed_at)
   const payments = byDateDesc(
@@ -156,7 +157,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             <p className="text-sm text-muted-foreground">
               Cliente desde {formatDate(client.created_at)} · Origen: {client.source}
             </p>
-            <ClientLocation address={latestAddress} zona={zona} />
+            <ClientLocation
+            address={latestAddress}
+            zona={zona}
+            appointmentId={latestWithAddress?.id}
+            hasStoredBarrio={Boolean(latestWithAddress?.neighborhood?.trim())}
+          />
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href={`/admin/turnos/nuevo?cliente=${client.id}`} className={secondaryButtonClass}>

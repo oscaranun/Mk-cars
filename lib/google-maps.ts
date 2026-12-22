@@ -21,7 +21,7 @@ export function onGoogleMapsAuthFailure(callback: () => void) {
   return () => window.removeEventListener(AUTH_FAILURE_EVENT, callback)
 }
 
-export async function loadGoogleLibrary(name: "places" | "maps" | "marker") {
+export async function loadGoogleLibrary(name: "places" | "maps" | "marker" | "geocoding") {
   const w = window as GoogleWindow
   if (!w.google?.maps?.importLibrary) {
     const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY

@@ -48,7 +48,12 @@ export function TurnoFicha({ ficha }: { ficha: Ficha }) {
           <p className="text-sm text-muted-foreground">
             {ficha.start ? formatDateTime(ficha.start) : "Sin fecha"} · {ficha.service} · {formatWhatsapp(ficha.client.whatsapp)}
           </p>
-          <ClientLocation address={ficha.address} zona={resolveZona(ficha.neighborhood, ficha.address)} />
+          <ClientLocation
+            address={ficha.address}
+            zona={resolveZona(ficha.neighborhood, ficha.address)}
+            appointmentId={ficha.id}
+            hasStoredBarrio={Boolean(ficha.neighborhood?.trim())}
+          />
         </div>
         {ficha.client.whatsapp && (
           <WhatsappAction
