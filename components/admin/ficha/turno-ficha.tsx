@@ -11,6 +11,8 @@ import {
 import { ActionForm } from "@/components/admin/action-form"
 import { Badge, Card, Field, SectionTitle, dangerButtonClass, fieldClass, secondaryButtonClass } from "@/components/admin/ui"
 import { WhatsappAction } from "@/components/admin/whatsapp-action"
+import { ClientLocation } from "@/components/admin/client-location"
+import { resolveZona } from "@/lib/zona"
 import { argentinaParts, formatDateTime, formatWhatsapp, money } from "@/lib/admin/format"
 import {
   APPOINTMENT_STATUS,
@@ -46,6 +48,12 @@ export function TurnoFicha({ ficha }: { ficha: Ficha }) {
           <p className="text-sm text-muted-foreground">
             {ficha.start ? formatDateTime(ficha.start) : "Sin fecha"} · {ficha.service} · {formatWhatsapp(ficha.client.whatsapp)}
           </p>
+          <ClientLocation
+            address={ficha.address}
+            zona={resolveZona(ficha.neighborhood, ficha.address)}
+            appointmentId={ficha.id}
+            hasStoredBarrio={Boolean(ficha.neighborhood?.trim())}
+          />
         </div>
         {ficha.client.whatsapp && (
           <WhatsappAction
