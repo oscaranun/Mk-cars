@@ -8,10 +8,20 @@ const normalize = (text: string) =>
     .replace(/\s+/g, " ")
     .trim()
 
-/* Most specific first: "Bombal Sur" must win over "Bombal". */
-const KNOWN_ZONES: [RegExp, string][] = [
+/* Barrios before districts ("La Puntilla, Palmares Valley" is Palmares Valley); most specific first. */
+const KNOWN_BARRIOS: [RegExp, string][] = [
   [/\bbombal sur\b/, "Bombal Sur"],
   [/\bbombal\b/, "Bombal"],
+  [/\bdalvian\b/, "Dalvian"],
+  [/\bpal(ma|am)res valley\b/, "Palmares Valley"],
+  [/\blas jarillas\b/, "Las Jarillas"],
+  [/\b(rincon( de)? |barrio |b )viamonte\b/, "Rincón Viamonte"],
+  [/\bpal(ma|am)res\b/, "Palmares"],
+  [/\bgran bo(ed|de)o\b/, "Gran Boedo"],
+  [/\bolivos (del )?torreon\b/, "Olivos del Torreón"],
+]
+
+const KNOWN_DISTRICTS: [RegExp, string][] = [
   [/\bla puntilla\b/, "La Puntilla"],
   [/\bchacras de coria\b/, "Chacras de Coria"],
   [/\bdrummond\b/, "Drummond"],
@@ -23,10 +33,6 @@ const KNOWN_ZONES: [RegExp, string][] = [
   [/\bvilla hipodromo\b/, "Villa Hipódromo"],
   [/\btrapiche\b/, "Trapiche"],
   [/\bbenegas\b/, "Benegas"],
-  [/\bdalvian\b/, "Dalvian"],
-  [/\bpal(ma|am)res\b/, "Palmares"],
-  [/\bgran bo(ed|de)o\b/, "Gran Boedo"],
-  [/\bolivos (del )?torreon\b/, "Olivos del Torreón"],
   [/\bel challao\b/, "El Challao"],
   [/\bpanquehua\b/, "Panquehua"],
   [/\bsan francisco del monte\b/, "San Francisco del Monte"],
@@ -46,6 +52,9 @@ const KNOWN_ZONES: [RegExp, string][] = [
   [/\bbarrio civico\b/, "Barrio Cívico"],
   [/\bparque central\b/, "Parque Central"],
 ]
+
+const KNOWN_ZONES = [...KNOWN_BARRIOS, ...KNOWN_DISTRICTS]
+const DISTRICT_NAMES = new Set(KNOWN_DISTRICTS.map(([, name]) => name))
 
 const DEPARTMENTS: [RegExp, string][] = [
   [/\bgodoy cruz\b/, "Godoy Cruz"],
@@ -81,7 +90,9 @@ export function resolveZona(neighborhood: string | null | undefined, address: st
   const hoodText = hood ? normalize(hood) : ""
   const hoodDepartment = hood ? match(hoodText, DEPARTMENTS) : null
   if (hood && !(hoodDepartment && DEPARTMENTS.some(([re]) => hoodText.replace(re, "").trim() === ""))) {
-    return { kind: "barrio", name: match(hoodText, KNOWN_ZONES) ?? hood }
+    // Only canonicalize exact names, so "Palmares Valley" or "Cerro La Puntilla" keep their own barrio.
+    const canonical = KNOWN_ZONES.find(([re]) => hoodText.replace(re, "").trim() === "")?.[1]
+    return { kind: "barrio", name: canonical ?? hood }
   }
 
   const text = normalize(address ?? "")
@@ -93,10 +104,12 @@ export function resolveZona(neighborhood: string | null | undefined, address: st
   return department ? { kind: "departamento", name: department } : null
 }
 
-/** Picks the client's zone from their most recent appointments, preferring a barrio over a department. */
+const zonaRank = (zona: Zona) => (zona.kind === "departamento" ? 2 : DISTRICT_NAMES.has(zona.name) ? 1 : 0)
+
+/** Picks the client's zone from their appointments: a barrio (private or not) over a district, a district over a department. */
 export function resolveClientZona(appointments: { neighborhood?: string | null; address?: string | null }[]): Zona | null {
   const zonas = appointments.map((a) => resolveZona(a.neighborhood, a.address)).filter((z): z is Zona => z !== null)
-  return zonas.find((z) => z.kind === "barrio") ?? zonas[0] ?? null
+  return zonas.reduce<Zona | null>((best, z) => (best && zonaRank(best) <= zonaRank(z) ? best : z), null)
 }
 
 export const zonaLabel = (zona: Zona) => `${zona.kind === "barrio" ? "Barrio" : "Departamento"}: ${zona.name}`

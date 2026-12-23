@@ -79,7 +79,25 @@ export async function saveTurnoData(_prev: ActionState, data: FormData): Promise
     })
     .eq("id", id)
   if (error) return dbError(error, "No se pudieron guardar los datos.")
+  await ensureBarrioInCatalog(supabase, text(data, "neighborhood", 120) || null)
   return { ...done("Ficha actualizada."), warning }
+}
+
+const barrioKey = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim()
+
+/** Un barrio escrito a mano que no está en el catálogo se agrega para que aparezca en la lista de todos. */
+async function ensureBarrioInCatalog(supabase: SupabaseClient, raw: string | null) {
+  const name = (raw ?? "").trim().replace(/\s+/g, " ")
+  if (name.length < 2 || name.length > 120) return
+  const { data } = await supabase.from("barrios").select("name, aliases")
+  const key = barrioKey(name)
+  const known = (data ?? []).some(
+    (b) => barrioKey(b.name) === key || ((b.aliases as string[] | null) ?? []).some((a) => barrioKey(a) === key),
+  )
+  if (known) return
+  const { error } = await supabase.from("barrios").insert({ name, kind: "barrio" })
+  if (!error) revalidatePath("/api/barrios")
 }
 
 export async function setTurnoBarrio(_prev: ActionState, data: FormData): Promise<ActionState> {
@@ -87,6 +105,7 @@ export async function setTurnoBarrio(_prev: ActionState, data: FormData): Promis
   if ("error" in s) return s.error ?? fail("Error")
   const neighborhood = text(data, "neighborhood", 120)
   if (neighborhood.length < 2) return fail("Elegí un barrio.")
+  await ensureBarrioInCatalog(s.supabase, neighborhood)
 
   const { error } = await s.supabase.from("appointments").update({ neighborhood }).eq("id", s.id)
   if (error) return dbError(error, "No se pudo guardar el barrio.")
@@ -104,6 +123,7 @@ export async function setClientBarrio(_prev: ActionState, data: FormData): Promi
   if (!UUID_RE.test(clientId)) return fail("Cliente inválido.")
   const neighborhood = text(data, "neighborhood", 120)
   if (neighborhood.length < 2) return fail("Elegí un barrio.")
+  await ensureBarrioInCatalog(supabase, neighborhood)
 
   const { data: rows, error: readError } = await supabase
     .from("appointments")
